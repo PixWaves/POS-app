@@ -1,0 +1,70 @@
+{
+  "menu": [
+    {
+      "url": "/super-admin/dashboard",
+      "name": "Dashboard",
+      "icon": "menu-icon icon-base ti tabler-smart-home",
+      "slug": "super-admin.dashboard",
+      "roles": [
+        "Super Admin"
+      ]
+    },
+    {
+      "url": "/super-admin/businesses",
+      "name": "Businesses",
+      "icon": "menu-icon icon-base ti tabler-building-store",
+      "slug": "super-admin.businesses",
+      "roles": [
+        "Super Admin"
+      ]
+    },
+    {
+      "url": "/admin/dashboard",
+      "name": "Dashboard",
+      "icon": "menu-icon icon-base ti tabler-smart-home",
+      "slug": "admin.dashboard",
+      "roles": [
+        "Admin"
+      ]
+    },
+    {
+      "url": "/admin/users",
+      "name": "Users",
+      "icon": "menu-icon icon-base ti tabler-users",
+      "slug": "admin.users",
+      "roles": [
+        "Admin"
+      ]
+    },
+    {
+      "url": "/items",
+      "name": "Inventory Management",
+      "icon": "menu-icon icon-base ti tabler-package",
+      "slug": "inventory.items",
+      "roles": [
+        "Admin",
+        "Store Manager"
+      ]
+    },
+    {
+      "url": "/billing/dashboard",
+      "name": "Dashboard",
+      "icon": "menu-icon icon-base ti tabler-smart-home",
+      "slug": "billing.dashboard",
+      "roles": [
+        "Billing"
+      ]
+    },
+    {
+      "url": "/profile",
+      "name": "My Profile",
+      "icon": "menu-icon icon-base ti tabler-user-circle",
+      "slug": "profile.show",
+      "roles": [
+        "Super Admin",
+        "Admin",
+        "Billing"
+      ]
+    }
+  ]
+}

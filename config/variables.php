@@ -1,0 +1,32 @@
+<?php
+// Variables
+return [
+  "creatorName" => "Pix Waves",
+  "creatorUrl" => "https://pixwaves.com",
+  "templateName" => "NextGen Pro",
+  "templateSuffix" => "POS App by Pix Waves",
+  "templateVersion" => "3.0.0",
+  "templateFree" => false,
+  "templateDescription" => "Start your development with a Dashboard for Bootstrap 5",
+  "templateKeyword" => "dashboard, bootstrap 5 dashboard, bootstrap 5 design, bootstrap 5",
+  "licenseUrl" => "https://themeforest.net/licenses/standard",
+  "livePreview" => "https://demos.pixwaves.com/pixwaves-html-laravel-admin-template/demo-1/",
+  "productPage" => "https://themeforest.net/item/pixwaves-vuejs-html-laravel-admin-dashboard-template/23328599",
+  "support" => "https://pixwaves.ticksy.com/",
+  "moreThemes" => "https://themeforest.net/user/pixwaves/portfolio",
+  "ogTitle" => "pixwaves bootstrap Dashboard by pixwaves",
+  "ogImage" => "https://pixwaves.com/wp-content/uploads/2023/06/pixwaves-hero-image.png",
+  "ogType" => "product",
+  "documentation" => "https://demos.pixwaves.com/pixwaves-html-admin-template/documentation",
+  "generator" => "",
+  "changelog" => "https://demos.pixwaves.com/pixwaves/changelog.html",
+  "repository" => "https://github.com/pixwaves/pixwaves-html-laravel-admin-template",
+  "gitRepo" => "pixwaves-html-laravel-admin-template",
+  "gitRepoAccess" => "https://tools.pixwaves.com/github/github-access",
+  "githubFreeUrl" => "https://github.com/pixwaves",
+  "facebookUrl" => "https://www.facebook.com/pixwavess/",
+  "twitterUrl" => "https://x.com/pixwavess",
+  "githubUrl" => "https://github.com/pixwaves",
+  "dribbbleUrl" => "https://dribbble.com/pixwaves",
+  "instagramUrl" => "https://www.instagram.com/pixwavess/"
+];
