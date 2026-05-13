@@ -27,9 +27,9 @@ class InventoryMasterSeeder extends Seeder
             }
 
             foreach ([
-                ['name' => 'Generic', 'code' => 'GEN'],
-                ['name' => 'Sony', 'code' => 'SNY'],
-                ['name' => 'Samsung', 'code' => 'SMSNG'],
+                ['name' => 'iBrew', 'code' => 'iBRW'],
+                ['name' => 'Kitchen Home', 'code' => 'KHOM'],
+                ['name' => 'Aeonic', 'code' => 'AEON'],
             ] as $brand) {
                 Brand::firstOrCreate(
                     ['business_id' => $business->id, 'name' => $brand['name']],

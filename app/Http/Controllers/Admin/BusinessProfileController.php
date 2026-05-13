@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\UpdateBusinessProfileRequest;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
 
 class BusinessProfileController extends Controller
 {
@@ -11,7 +13,7 @@ class BusinessProfileController extends Controller
     {
         $business = auth()->user()->business;
 
-        abort_if(!$business, 404, 'Business not found.');
+        abort_if(! $business, 404, 'Business not found.');
 
         return view('admin.business.profile', compact('business'));
     }
@@ -20,7 +22,7 @@ class BusinessProfileController extends Controller
     {
         $business = auth()->user()->business;
 
-        abort_if(!$business, 404, 'Business not found.');
+        abort_if(! $business, 404, 'Business not found.');
 
         $currencyMap = [
             'INR' => '₹',
@@ -31,7 +33,7 @@ class BusinessProfileController extends Controller
         ];
 
         try {
-            $business->update([
+            $data = [
                 'name' => $request->name,
                 'contact_person' => $request->contact_person,
                 'business_type' => $request->business_type,
@@ -40,6 +42,8 @@ class BusinessProfileController extends Controller
                 'phone' => $request->phone,
                 'website' => $request->website,
                 'gstin' => $request->gstin,
+                'upi_id' => $request->upi_id,
+                'pan_no' => $request->pan_no,
                 'address_line_1' => $request->address_line_1,
                 'address_line_2' => $request->address_line_2,
                 'city' => $request->city,
@@ -52,13 +56,44 @@ class BusinessProfileController extends Controller
                 'language' => $request->language,
                 'date_format' => $request->date_format,
                 'date_separator' => $request->date_separator,
-                'invoice_prefix' => $request->invoice_prefix,
-            ]);
 
-            if ($request->hasFile('logo')) {
-                $path = $request->file('logo')->store('business-logos', 'public');
-                $business->update(['logo' => $path]);
+                'invoice_prefix' => $request->invoice_prefix,
+                'invoice_start_number' => $request->invoice_start_number ?? 1,
+                'invoice_due_days' => $request->invoice_due_days ?? 0,
+                'invoice_footer' => $request->invoice_footer,
+                'invoice_terms' => $request->invoice_terms,
+
+                'show_logo_on_invoice' => $request->boolean('show_logo_on_invoice'),
+                'show_bank_details_on_invoice' => $request->boolean('show_bank_details_on_invoice'),
+                'show_upi_on_invoice' => $request->boolean('show_upi_on_invoice'),
+
+                'bank_account_name' => $request->bank_account_name,
+                'bank_name' => $request->bank_name,
+                'bank_branch' => $request->bank_branch,
+                'bank_account_number' => $request->bank_account_number,
+                'bank_ifsc' => $request->bank_ifsc,
+                'bank_swift_code' => $request->bank_swift_code,
+                'whatsapp_enabled' => $request->boolean('whatsapp_enabled'),
+                'whatsapp_api_key' => $request->whatsapp_api_key,
+                'whatsapp_phone_number_id' => $request->whatsapp_phone_number_id,
+                'whatsapp_message_id' => $request->whatsapp_message_id,
+                'whatsapp_template_name' => $request->whatsapp_template_name,
+                'whatsapp_template_language' => $request->whatsapp_template_language,
+                'whatsapp_invoice_template' => $request->whatsapp_invoice_template,
+            ];
+
+            $existingColumns = array_flip(Schema::getColumnListing($business->getTable()));
+            $data = array_intersect_key($data, $existingColumns);
+
+            if ($request->hasFile('logo') && isset($existingColumns['logo'])) {
+                if ($business->logo && Storage::disk('public')->exists($business->logo)) {
+                    Storage::disk('public')->delete($business->logo);
+                }
+
+                $data['logo'] = $request->file('logo')->store('business-logos', 'public');
             }
+
+            $business->update($data);
 
             return redirect()
                 ->route('admin.business.profile')

@@ -1,793 +1,487 @@
 @php
+  use Illuminate\Support\Str;
   $configData = Helper::appClasses();
+
+  $currencySymbol = $currencySymbol ?? '₹';
+  $rolePrefix = $rolePrefix ?? 'admin';
+
+  $dashboard = $dashboard ?? [];
+  $monthlySales = $monthlySales ?? [];
+  $paymentModeSummary = $paymentModeSummary ?? [];
+  $topProducts = $topProducts ?? [];
+  $lowStockProducts = $lowStockProducts ?? [];
+  $recentInvoices = $recentInvoices ?? [];
+  $stateCollections = $stateCollections ?? [];
+
+  $d = array_merge(
+      [
+          'today_sales' => 0,
+          'month_sales' => 0,
+          'total_invoices' => 0,
+          'paid_invoices' => 0,
+          'unpaid_invoices' => 0,
+          'partial_invoices' => 0,
+          'total_quotations' => 0,
+          'total_proforma' => 0,
+          'products_count' => 0,
+          'customers_count' => 0,
+          'low_stock_count' => 0,
+          'out_of_stock_count' => 0,
+          'stock_value' => 0,
+          'pending_amount' => 0,
+          'collected_amount' => 0,
+          'avg_order_value' => 0,
+      ],
+      $dashboard,
+  );
 @endphp
 
 @extends('layouts/layoutMaster')
 
-@section('title', 'Dashboard - Analytics')
+@section('title', 'Dashboard - POS Overview')
 
 @section('vendor-style')
-  @vite(['resources/assets/vendor/libs/apex-charts/apex-charts.scss', 'resources/assets/vendor/libs/swiper/swiper.scss', 'resources/assets/vendor/libs/datatables-bs5/datatables.bootstrap5.scss', 'resources/assets/vendor/libs/datatables-responsive-bs5/responsive.bootstrap5.scss', 'resources/assets/vendor/fonts/flag-icons.scss'])
-@endsection
-@section('page-style')
-  @vite('resources/assets/vendor/scss/pages/cards-advance.scss')
-@endsection
-@section('vendor-script')
-  @vite(['resources/assets/vendor/libs/apex-charts/apexcharts.js', 'resources/assets/vendor/libs/swiper/swiper.js', 'resources/assets/vendor/libs/datatables-bs5/datatables-bootstrap5.js'])
+  @vite(['resources/assets/vendor/libs/apex-charts/apex-charts.scss'])
 @endsection
 
-@section('page-script')
-  @vite('resources/assets/js/dashboards-analytics.js')
+@section('vendor-script')
+  @vite(['resources/assets/vendor/libs/apex-charts/apexcharts.js'])
 @endsection
 
 @section('content')
   <div class="row g-6">
-    <!-- Website Analytics -->
-    <div class="col-xl-6 col">
-      <div class="swiper-container swiper-container-horizontal swiper swiper-card-advance-bg"
-        id="swiper-with-pagination-cards">
-        <div class="swiper-wrapper">
-          <div class="swiper-slide">
-            <div class="row">
-              <div class="col-12">
-                <h5 class="text-white mb-0">Website Analytics</h5>
-                <small>Total 28.5% Conversion Rate</small>
-              </div>
-              <div class="row">
-                <div class="col-lg-7 col-md-9 col-12 order-2 order-md-1 pt-md-9">
-                  <h6 class="text-white mt-0 mt-md-3 mb-4">Traffic</h6>
-                  <div class="row">
-                    <div class="col-6">
-                      <ul class="list-unstyled mb-0">
-                        <li class="d-flex mb-4 align-items-center">
-                          <p class="mb-0 fw-medium me-2 website-analytics-text-bg">28%</p>
-                          <p class="mb-0">Sessions</p>
-                        </li>
-                        <li class="d-flex align-items-center">
-                          <p class="mb-0 fw-medium me-2 website-analytics-text-bg">1.2k</p>
-                          <p class="mb-0">Leads</p>
-                        </li>
-                      </ul>
-                    </div>
-                    <div class="col-6">
-                      <ul class="list-unstyled mb-0">
-                        <li class="d-flex mb-4 align-items-center">
-                          <p class="mb-0 fw-medium me-2 website-analytics-text-bg">3.1k</p>
-                          <p class="mb-0">Page Views</p>
-                        </li>
-                        <li class="d-flex align-items-center">
-                          <p class="mb-0 fw-medium me-2 website-analytics-text-bg">12%</p>
-                          <p class="mb-0">Conversions</p>
-                        </li>
-                      </ul>
-                    </div>
-                  </div>
+    <div class="col-12">
+      <div class="card bg-primary text-white">
+        <div class="card-body">
+          <div class="row align-items-center">
+            <div class="col-lg-8">
+              <h4 class="text-white mb-2">POS & Billing Dashboard</h4>
+              <p class="mb-4 opacity-75">
+                Live business summary for sales, invoices, payments, quotations, proforma invoices and stock movement.
+              </p>
+              <div class="d-flex flex-wrap gap-3">
+                <div class="bg-white bg-opacity-10 rounded px-4 py-3">
+                  <small class="d-block opacity-75">Today Sales</small>
+                  <h5 class="text-white mb-0">{{ $currencySymbol }}{{ number_format((float) $d['today_sales'], 2) }}</h5>
                 </div>
-                <div class="col-lg-5 col-md-3 col-12 order-1 order-md-2 my-4 my-md-0 text-center">
-                  <img src="{{ asset('assets/img/illustrations/card-website-analytics-1.png') }}" alt="Website Analytics"
-                    height="150" class="card-website-analytics-img" />
+                <div class="bg-white bg-opacity-10 rounded px-4 py-3">
+                  <small class="d-block opacity-75">This Month</small>
+                  <h5 class="text-white mb-0">{{ $currencySymbol }}{{ number_format((float) $d['month_sales'], 2) }}</h5>
+                </div>
+                <div class="bg-white bg-opacity-10 rounded px-4 py-3">
+                  <small class="d-block opacity-75">Collected</small>
+                  <h5 class="text-white mb-0">{{ $currencySymbol }}{{ number_format((float) $d['collected_amount'], 2) }}
+                  </h5>
+                </div>
+                <div class="bg-white bg-opacity-10 rounded px-4 py-3">
+                  <small class="d-block opacity-75">Pending</small>
+                  <h5 class="text-white mb-0">{{ $currencySymbol }}{{ number_format((float) $d['pending_amount'], 2) }}
+                  </h5>
                 </div>
               </div>
             </div>
-          </div>
-          <div class="swiper-slide">
-            <div class="row">
-              <div class="col-12">
-                <h5 class="text-white mb-0">Website Analytics</h5>
-                <small>Total 28.5% Conversion Rate</small>
-              </div>
-              <div class="col-lg-7 col-md-9 col-12 order-2 order-md-1 pt-md-9">
-                <h6 class="text-white mt-0 mt-md-3 mb-4">Spending</h6>
-                <div class="row">
-                  <div class="col-6">
-                    <ul class="list-unstyled mb-0">
-                      <li class="d-flex mb-4 align-items-center">
-                        <p class="mb-0 fw-medium me-2 website-analytics-text-bg">12h</p>
-                        <p class="mb-0">Spend</p>
-                      </li>
-                      <li class="d-flex align-items-center">
-                        <p class="mb-0 fw-medium me-2 website-analytics-text-bg">127</p>
-                        <p class="mb-0">Order</p>
-                      </li>
-                    </ul>
-                  </div>
-                  <div class="col-6">
-                    <ul class="list-unstyled mb-0">
-                      <li class="d-flex mb-4 align-items-center">
-                        <p class="mb-0 fw-medium me-2 website-analytics-text-bg">18</p>
-                        <p class="mb-0">Order Size</p>
-                      </li>
-                      <li class="d-flex align-items-center">
-                        <p class="mb-0 fw-medium me-2 website-analytics-text-bg">2.3k</p>
-                        <p class="mb-0">Items</p>
-                      </li>
-                    </ul>
-                  </div>
-                </div>
-              </div>
-              <div class="col-lg-5 col-md-3 col-12 order-1 order-md-2 my-4 my-md-0 text-center">
-                <img src="{{ asset('assets/img/illustrations/card-website-analytics-2.png') }}" alt="Website Analytics"
-                  height="150" class="card-website-analytics-img" />
-              </div>
-            </div>
-          </div>
-          <div class="swiper-slide">
-            <div class="row">
-              <div class="col-12">
-                <h5 class="text-white mb-0">Website Analytics</h5>
-                <small>Total 28.5% Conversion Rate</small>
-              </div>
-              <div class="col-lg-7 col-md-9 col-12 order-2 order-md-1 pt-md-9">
-                <h6 class="text-white mt-0 mt-md-3 mb-4">Revenue Sources</h6>
-                <div class="row">
-                  <div class="col-6">
-                    <ul class="list-unstyled mb-0">
-                      <li class="d-flex mb-4 align-items-center">
-                        <p class="mb-0 fw-medium me-2 website-analytics-text-bg">268</p>
-                        <p class="mb-0">Direct</p>
-                      </li>
-                      <li class="d-flex align-items-center">
-                        <p class="mb-0 fw-medium me-2 website-analytics-text-bg">62</p>
-                        <p class="mb-0">Referral</p>
-                      </li>
-                    </ul>
-                  </div>
-                  <div class="col-6">
-                    <ul class="list-unstyled mb-0">
-                      <li class="d-flex mb-4 align-items-center">
-                        <p class="mb-0 fw-medium me-2 website-analytics-text-bg">890</p>
-                        <p class="mb-0">Organic</p>
-                      </li>
-                      <li class="d-flex align-items-center">
-                        <p class="mb-0 fw-medium me-2 website-analytics-text-bg">1.2k</p>
-                        <p class="mb-0">Campaign</p>
-                      </li>
-                    </ul>
-                  </div>
-                </div>
-              </div>
-              <div class="col-lg-5 col-md-3 col-12 order-1 order-md-2 my-4 my-md-0 text-center">
-                <img src="{{ asset('assets/img/illustrations/card-website-analytics-3.png') }}" alt="Website Analytics"
-                  height="150" class="card-website-analytics-img" />
-              </div>
+            <div class="col-lg-4 text-center d-none d-lg-block">
+              <img src="{{ asset('assets/img/illustrations/card-website-analytics-1.png') }}" alt="dashboard"
+                height="170">
             </div>
           </div>
         </div>
-        <div class="swiper-pagination"></div>
       </div>
     </div>
-    <!--/ Website Analytics -->
 
-    <!-- Average Daily Sales -->
-    <div class="col-xl-3 col-sm-6">
+    <div class="col-xl-3 col-md-6">
       <div class="card h-100">
-        <div class="card-header pb-0">
-          <h5 class="mb-3 card-title">Average Daily Sales</h5>
-          <p class="mb-0 text-body">Total Sales This Month</p>
-          <h4 class="mb-0">$28,450</h4>
-        </div>
-        <div class="card-body px-0">
-          <div id="averageDailySales"></div>
+        <div class="card-body">
+          <div class="d-flex justify-content-between align-items-start">
+            <div>
+              <p class="text-body mb-1">Total Invoices</p>
+              <h4 class="mb-1">{{ number_format((int) $d['total_invoices']) }}</h4>
+              <small class="text-success">Paid: {{ number_format((int) $d['paid_invoices']) }}</small>
+            </div>
+            <span class="badge bg-label-primary rounded p-2"><i
+                class="icon-base ti tabler-file-invoice icon-md"></i></span>
+          </div>
         </div>
       </div>
     </div>
-    <!--/ Average Daily Sales -->
 
-    <!-- Sales Overview -->
-    <div class="col-xl-3 col-sm-6">
+    <div class="col-xl-3 col-md-6">
+      <div class="card h-100">
+        <div class="card-body">
+          <div class="d-flex justify-content-between align-items-start">
+            <div>
+              <p class="text-body mb-1">Quotation / Proforma</p>
+              <h4 class="mb-1">{{ number_format((int) $d['total_quotations']) }} /
+                {{ number_format((int) $d['total_proforma']) }}</h4>
+              <small class="text-body-secondary">Draft pipeline documents</small>
+            </div>
+            <span class="badge bg-label-info rounded p-2"><i class="icon-base ti tabler-files icon-md"></i></span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-xl-3 col-md-6">
+      <div class="card h-100">
+        <div class="card-body">
+          <div class="d-flex justify-content-between align-items-start">
+            <div>
+              <p class="text-body mb-1">Products / Customers</p>
+              <h4 class="mb-1">{{ number_format((int) $d['products_count']) }} /
+                {{ number_format((int) $d['customers_count']) }}</h4>
+              <small class="text-body-secondary">Master records</small>
+            </div>
+            <span class="badge bg-label-success rounded p-2"><i class="icon-base ti tabler-package icon-md"></i></span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-xl-3 col-md-6">
+      <div class="card h-100">
+        <div class="card-body">
+          <div class="d-flex justify-content-between align-items-start">
+            <div>
+              <p class="text-body mb-1">Stock Alerts</p>
+              <h4 class="mb-1">{{ number_format((int) $d['low_stock_count']) }} Low /
+                {{ number_format((int) $d['out_of_stock_count']) }} Out</h4>
+              <small class="text-danger">Reorder attention needed</small>
+            </div>
+            <span class="badge bg-label-warning rounded p-2"><i
+                class="icon-base ti tabler-alert-triangle icon-md"></i></span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-xl-8">
+      <div class="card h-100">
+        <div class="card-header d-flex justify-content-between align-items-center">
+          <div>
+            <h5 class="mb-1">Monthly Sales</h5>
+            <p class="mb-0 text-body-secondary">Invoice sales trend for the last 12 months</p>
+          </div>
+          <span class="badge bg-label-primary">Average Order:
+            {{ $currencySymbol }}{{ number_format((float) $d['avg_order_value'], 2) }}</span>
+        </div>
+        <div class="card-body">
+          <div id="monthlySalesChart" style="min-height: 320px;"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-xl-4">
       <div class="card h-100">
         <div class="card-header">
+          <h5 class="mb-1">Payment Status</h5>
+          <p class="mb-0 text-body-secondary">Invoice payment split</p>
+        </div>
+        <div class="card-body">
+          @php
+            $totalStatus = max(
+                1,
+                (int) $d['paid_invoices'] + (int) $d['unpaid_invoices'] + (int) $d['partial_invoices'],
+            );
+            $paidPct = round(($d['paid_invoices'] / $totalStatus) * 100);
+            $partialPct = round(($d['partial_invoices'] / $totalStatus) * 100);
+            $unpaidPct = round(($d['unpaid_invoices'] / $totalStatus) * 100);
+          @endphp
+
+          <div class="mb-4">
+            <div class="d-flex justify-content-between mb-1"><span>Paid</span><span>{{ $d['paid_invoices'] }}</span>
+            </div>
+            <div class="progress" style="height: 8px;">
+              <div class="progress-bar bg-success" style="width: {{ $paidPct }}%"></div>
+            </div>
+          </div>
+          <div class="mb-4">
+            <div class="d-flex justify-content-between mb-1">
+              <span>Partial</span><span>{{ $d['partial_invoices'] }}</span>
+            </div>
+            <div class="progress" style="height: 8px;">
+              <div class="progress-bar bg-warning" style="width: {{ $partialPct }}%"></div>
+            </div>
+          </div>
+          <div class="mb-4">
+            <div class="d-flex justify-content-between mb-1"><span>Unpaid</span><span>{{ $d['unpaid_invoices'] }}</span>
+            </div>
+            <div class="progress" style="height: 8px;">
+              <div class="progress-bar bg-danger" style="width: {{ $unpaidPct }}%"></div>
+            </div>
+          </div>
+
+          <hr>
+
+          <div class="d-flex justify-content-between mb-2">
+            <span>Stock Value</span>
+            <strong>{{ $currencySymbol }}{{ number_format((float) ($summary['total_value'] ?? 0), 2) }}</strong>
+          </div>
+          <div class="d-flex justify-content-between mb-2">
+            <span>Collected Amount</span>
+            <strong
+              class="text-success">{{ $currencySymbol }}{{ number_format((float) $d['collected_amount'], 2) }}</strong>
+          </div>
           <div class="d-flex justify-content-between">
-            <p class="mb-0 text-body">Sales Overview</p>
-            <p class="card-text fw-medium text-success">+18.2%</p>
-          </div>
-          <h4 class="card-title mb-1">$42.5k</h4>
-        </div>
-        <div class="card-body">
-          <div class="row">
-            <div class="col-4">
-              <div class="d-flex gap-2 align-items-center mb-2">
-                <span class="badge bg-label-info p-1 rounded"><i
-                    class="icon-base ti tabler-shopping-cart icon-sm"></i></span>
-                <p class="mb-0">Order</p>
-              </div>
-              <h5 class="mb-0 pt-1">62.2%</h5>
-              <small class="text-body-secondary">6,440</small>
-            </div>
-            <div class="col-4">
-              <div class="divider divider-vertical">
-                <div class="divider-text">
-                  <span class="badge-divider-bg bg-label-secondary">VS</span>
-                </div>
-              </div>
-            </div>
-            <div class="col-4 text-end">
-              <div class="d-flex gap-2 justify-content-end align-items-center mb-2">
-                <p class="mb-0">Visits</p>
-                <span class="badge bg-label-primary p-1 rounded"><i class="icon-base ti tabler-link icon-sm"></i></span>
-              </div>
-              <h5 class="mb-0 pt-1">25.5%</h5>
-              <small class="text-body-secondary">12,749</small>
-            </div>
-          </div>
-          <div class="d-flex align-items-center mt-6">
-            <div class="progress w-100" style="height: 10px;">
-              <div class="progress-bar bg-info" style="width: 70%" role="progressbar" aria-valuenow="70"
-                aria-valuemin="0" aria-valuemax="100"></div>
-              <div class="progress-bar bg-primary" role="progressbar" style="width: 30%" aria-valuenow="30"
-                aria-valuemin="0" aria-valuemax="100"></div>
-            </div>
+            <span>Pending Amount</span>
+            <strong
+              class="text-danger">{{ $currencySymbol }}{{ number_format((float) $d['pending_amount'], 2) }}</strong>
           </div>
         </div>
       </div>
     </div>
-    <!--/ Sales Overview -->
 
-    <!-- Earning Reports -->
-    <div class="col-md-6">
-      <div class="card h-100">
-        <div class="card-header pb-0 d-flex justify-content-between">
-          <div class="card-title mb-0">
-            <h5 class="mb-1">Earning Reports</h5>
-            <p class="card-subtitle">Weekly Earnings Overview</p>
-          </div>
-          <div class="dropdown">
-            <button class="btn btn-text-secondary rounded-pill text-body-secondary border-0 p-2 me-n1" type="button"
-              id="earningReportsId" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
-              <i class="icon-base ti tabler-dots-vertical icon-md text-body-secondary"></i>
-            </button>
-            <div class="dropdown-menu dropdown-menu-end" aria-labelledby="earningReportsId">
-              <a class="dropdown-item" href="javascript:void(0);">View More</a>
-              <a class="dropdown-item" href="javascript:void(0);">Delete</a>
-            </div>
-          </div>
-        </div>
-        <div class="card-body">
-          <div class="row align-items-center g-md-8">
-            <div class="col-12 col-md-5 d-flex flex-column">
-              <div class="d-flex gap-2 align-items-center mb-3 flex-wrap">
-                <h2 class="mb-0">$468</h2>
-                <div class="badge rounded bg-label-success">+4.2%</div>
-              </div>
-              <small class="text-body">You informed of this week compared to last week</small>
-            </div>
-            <div class="col-12 col-md-7 ps-xl-8">
-              <div id="weeklyEarningReports"></div>
-            </div>
-          </div>
-          <div class="border rounded p-5 mt-5">
-            <div class="row gap-4 gap-sm-0">
-              <div class="col-12 col-sm-4">
-                <div class="d-flex gap-2 align-items-center">
-                  <div class="badge rounded bg-label-primary p-1"><i
-                      class="icon-base ti tabler-currency-dollar icon-18px"></i></div>
-                  <h6 class="mb-0 fw-normal">Earnings</h6>
-                </div>
-                <h4 class="my-2">$545.69</h4>
-                <div class="progress w-75" style="height:4px">
-                  <div class="progress-bar" role="progressbar" style="width: 65%" aria-valuenow="65"
-                    aria-valuemin="0" aria-valuemax="100"></div>
-                </div>
-              </div>
-              <div class="col-12 col-sm-4">
-                <div class="d-flex gap-2 align-items-center">
-                  <div class="badge rounded bg-label-info p-1"><i class="icon-base ti tabler-chart-pie-2 icon-18px"></i>
-                  </div>
-                  <h6 class="mb-0 fw-normal">Profit</h6>
-                </div>
-                <h4 class="my-2">$256.34</h4>
-                <div class="progress w-75" style="height:4px">
-                  <div class="progress-bar bg-info" role="progressbar" style="width: 50%" aria-valuenow="50"
-                    aria-valuemin="0" aria-valuemax="100"></div>
-                </div>
-              </div>
-              <div class="col-12 col-sm-4">
-                <div class="d-flex gap-2 align-items-center">
-                  <div class="badge rounded bg-label-danger p-1"><i
-                      class="icon-base ti tabler-brand-paypal icon-18px"></i></div>
-                  <h6 class="mb-0 fw-normal">Expense</h6>
-                </div>
-                <h4 class="my-2">$74.19</h4>
-                <div class="progress w-75" style="height:4px">
-                  <div class="progress-bar bg-danger" role="progressbar" style="width: 65%" aria-valuenow="65"
-                    aria-valuemin="0" aria-valuemax="100"></div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-    <!--/ Earning Reports -->
-
-    <!-- Support Tracker -->
-    <div class="col-12 col-md-6">
-      <div class="card h-100">
-        <div class="card-header d-flex justify-content-between">
-          <div class="card-title mb-0">
-            <h5 class="mb-1">Support Tracker</h5>
-            <p class="card-subtitle">Last 7 Days</p>
-          </div>
-          <div class="dropdown">
-            <button class="btn btn-text-secondary rounded-pill text-body-secondary border-0 p-2 me-n1" type="button"
-              id="supportTrackerMenu" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
-              <i class="icon-base ti tabler-dots-vertical icon-md text-body-secondary"></i>
-            </button>
-            <div class="dropdown-menu dropdown-menu-end" aria-labelledby="supportTrackerMenu">
-              <a class="dropdown-item" href="javascript:void(0);">View More</a>
-              <a class="dropdown-item" href="javascript:void(0);">Delete</a>
-            </div>
-          </div>
-        </div>
-        <div class="card-body row">
-          <div class="col-12 col-sm-4">
-            <div class="mt-lg-4 mt-lg-2 mb-lg-6 mb-2">
-              <h2 class="mb-0">164</h2>
-              <p class="mb-0">Total Tickets</p>
-            </div>
-            <ul class="p-0 m-0">
-              <li class="d-flex gap-4 align-items-center mb-lg-3 pb-1">
-                <div class="badge rounded bg-label-primary p-1_5"><i class="icon-base ti tabler-ticket icon-md"></i>
-                </div>
-                <div>
-                  <h6 class="mb-0 text-nowrap">New Tickets</h6>
-                  <small class="text-body-secondary">142</small>
-                </div>
-              </li>
-              <li class="d-flex gap-4 align-items-center mb-lg-3 pb-1">
-                <div class="badge rounded bg-label-info p-1_5"><i class="icon-base ti tabler-circle-check icon-md"></i>
-                </div>
-                <div>
-                  <h6 class="mb-0 text-nowrap">Open Tickets</h6>
-                  <small class="text-body-secondary">28</small>
-                </div>
-              </li>
-              <li class="d-flex gap-4 align-items-center pb-1">
-                <div class="badge rounded bg-label-warning p-1_5"><i class="icon-base ti tabler-clock icon-md"></i>
-                </div>
-                <div>
-                  <h6 class="mb-0 text-nowrap">Response Time</h6>
-                  <small class="text-body-secondary">1 Day</small>
-                </div>
-              </li>
-            </ul>
-          </div>
-          <div class="col-12 col-md-8">
-            <div id="supportTracker"></div>
-          </div>
-        </div>
-      </div>
-    </div>
-    <!--/ Support Tracker -->
-
-    <!-- Sales By Country -->
-    <div class="col-xxl-4 col-md-6 order-1 order-xl-0">
-      <div class="card h-100">
-        <div class="card-header d-flex justify-content-between">
-          <div class="card-title mb-0">
-            <h5 class="mb-1">Sales by Countries</h5>
-            <p class="card-subtitle">Monthly Sales Overview</p>
-          </div>
-          <div class="dropdown">
-            <button class="btn btn-text-secondary btn-icon rounded-pill text-body-secondary border-0 me-n1"
-              type="button" id="salesByCountry" data-bs-toggle="dropdown" aria-haspopup="true"
-              aria-expanded="false">
-              <i class="icon-base ti tabler-dots-vertical icon-22px text-body-secondary"></i>
-            </button>
-            <div class="dropdown-menu dropdown-menu-end" aria-labelledby="salesByCountry">
-              <a class="dropdown-item" href="javascript:void(0);">Download</a>
-              <a class="dropdown-item" href="javascript:void(0);">Refresh</a>
-              <a class="dropdown-item" href="javascript:void(0);">Share</a>
-            </div>
-          </div>
-        </div>
-        <div class="card-body">
-          <ul class="p-0 m-0">
-            <li class="d-flex align-items-center mb-4">
-              <div class="avatar flex-shrink-0 me-4">
-                <i class="fis fi fi-us rounded-circle fs-2"></i>
-              </div>
-              <div class="d-flex w-100 flex-wrap align-items-center justify-content-between gap-2">
-                <div class="me-2">
-                  <div class="d-flex align-items-center">
-                    <h6 class="mb-0 me-1">$8,567k</h6>
-                  </div>
-                  <small class="text-body">United states</small>
-                </div>
-                <div class="user-progress">
-                  <p class="text-success fw-medium mb-0 d-flex align-items-center gap-1">
-                    <i class="icon-base ti tabler-chevron-up"></i>
-                    25.8%
-                  </p>
-                </div>
-              </div>
-            </li>
-            <li class="d-flex align-items-center mb-4">
-              <div class="avatar flex-shrink-0 me-4">
-                <i class="fis fi fi-br rounded-circle fs-2"></i>
-              </div>
-              <div class="d-flex w-100 flex-wrap align-items-center justify-content-between gap-2">
-                <div class="me-2">
-                  <div class="d-flex align-items-center">
-                    <h6 class="mb-0 me-1">$2,415k</h6>
-                  </div>
-                  <small class="text-body">Brazil</small>
-                </div>
-                <div class="user-progress">
-                  <p class="text-danger fw-medium mb-0 d-flex align-items-center gap-1">
-                    <i class="icon-base ti tabler-chevron-down"></i>
-                    6.2%
-                  </p>
-                </div>
-              </div>
-            </li>
-            <li class="d-flex align-items-center mb-4">
-              <div class="avatar flex-shrink-0 me-4">
-                <i class="fis fi fi-in rounded-circle fs-2"></i>
-              </div>
-              <div class="d-flex w-100 flex-wrap align-items-center justify-content-between gap-2">
-                <div class="me-2">
-                  <div class="d-flex align-items-center">
-                    <h6 class="mb-0 me-1">$865k</h6>
-                  </div>
-                  <small class="text-body">India</small>
-                </div>
-                <div class="user-progress">
-                  <p class="text-success fw-medium mb-0 d-flex align-items-center gap-1">
-                    <i class="icon-base ti tabler-chevron-up"></i>
-                    12.4%
-                  </p>
-                </div>
-              </div>
-            </li>
-            <li class="d-flex align-items-center mb-4">
-              <div class="avatar flex-shrink-0 me-4">
-                <i class="fis fi fi-au rounded-circle fs-2"></i>
-              </div>
-              <div class="d-flex w-100 flex-wrap align-items-center justify-content-between gap-2">
-                <div class="me-2">
-                  <div class="d-flex align-items-center">
-                    <h6 class="mb-0 me-1">$745k</h6>
-                  </div>
-                  <small class="text-body">Australia</small>
-                </div>
-                <div class="user-progress">
-                  <p class="text-danger fw-medium mb-0 d-flex align-items-center gap-1">
-                    <i class="icon-base ti tabler-chevron-down"></i>
-                    11.9%
-                  </p>
-                </div>
-              </div>
-            </li>
-            <li class="d-flex align-items-center mb-4">
-              <div class="avatar flex-shrink-0 me-4">
-                <i class="fis fi fi-fr rounded-circle fs-2"></i>
-              </div>
-              <div class="d-flex w-100 flex-wrap align-items-center justify-content-between gap-2">
-                <div class="me-2">
-                  <div class="d-flex align-items-center">
-                    <h6 class="mb-0 me-1">$45</h6>
-                  </div>
-                  <small class="text-body">France</small>
-                </div>
-                <div class="user-progress">
-                  <p class="text-success fw-medium mb-0 d-flex align-items-center gap-1">
-                    <i class="icon-base ti tabler-chevron-up"></i>
-                    16.2%
-                  </p>
-                </div>
-              </div>
-            </li>
-            <li class="d-flex align-items-center">
-              <div class="avatar flex-shrink-0 me-4">
-                <i class="fis fi fi-cn rounded-circle fs-2"></i>
-              </div>
-              <div class="d-flex w-100 flex-wrap align-items-center justify-content-between gap-2">
-                <div class="me-2">
-                  <div class="d-flex align-items-center">
-                    <h6 class="mb-0 me-1">$12k</h6>
-                  </div>
-                  <small class="text-body">China</small>
-                </div>
-                <div class="user-progress">
-                  <p class="text-success fw-medium mb-0 d-flex align-items-center gap-1">
-                    <i class="icon-base ti tabler-chevron-up"></i>
-                    14.8%
-                  </p>
-                </div>
-              </div>
-            </li>
-          </ul>
-        </div>
-      </div>
-    </div>
-    <!--/ Sales By Country -->
-
-    <!-- Total Earning -->
-    <div class="col-12 col-md-6 col-xxl-4 order-2 order-xl-0">
+    <div class="col-xl-4 col-md-6">
       <div class="card h-100">
         <div class="card-header">
-          <div class="d-flex justify-content-between align-items-center">
-            <h5 class="mb-0 card-title">Total Earning</h5>
-            <div class="dropdown">
-              <button class="btn btn-text-secondary rounded-pill text-body-secondary border-0 p-2 me-n1" type="button"
-                id="totalEarning" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
-                <i class="icon-base ti tabler-dots-vertical icon-md text-body-secondary"></i>
-              </button>
-              <div class="dropdown-menu dropdown-menu-end" aria-labelledby="totalEarning">
-                <a class="dropdown-item" href="javascript:void(0);">View More</a>
-                <a class="dropdown-item" href="javascript:void(0);">Delete</a>
-              </div>
-            </div>
-          </div>
-          <div class="d-flex align-items-center">
-            <h2 class="mb-0 me-2">87%</h2>
-            <i class="icon-base ti tabler-chevron-up text-success me-1"></i>
-            <h6 class="text-success mb-0">25.8%</h6>
-          </div>
+          <h5 class="mb-1">Collection by Payment Mode</h5>
+          <p class="mb-0 text-body-secondary">Based on invoice payment mode</p>
         </div>
         <div class="card-body">
-          <div id="totalEarningChart"></div>
-          <div class="d-flex align-items-start my-4">
-            <div class="badge rounded bg-label-primary p-2 me-4 rounded"><i
-                class="icon-base ti tabler-brand-paypal icon-md"></i></div>
-            <div class="d-flex justify-content-between w-100 gap-2 align-items-center">
-              <div class="me-2">
-                <h6 class="mb-0">Total Revenue</h6>
-                <small class="text-body">Client Payment</small>
+          @forelse($paymentModeSummary as $row)
+            @php
+              $amount = (float) ($row['amount'] ?? 0);
+              $percentage = (float) ($row['percentage'] ?? 0);
+            @endphp
+            <div class="mb-4">
+              <div class="d-flex justify-content-between mb-1">
+                <span>{{ strtoupper($row['payment_mode'] ?? 'N/A') }}</span>
+                <strong>{{ $currencySymbol }}{{ number_format($amount, 2) }}</strong>
               </div>
-              <h6 class="mb-0 text-success">+$126</h6>
-            </div>
-          </div>
-          <div class="d-flex align-items-start">
-            <div class="badge rounded bg-label-secondary p-2 me-4 rounded"><i
-                class="icon-base ti tabler-currency-dollar icon-md"></i></div>
-            <div class="d-flex justify-content-between w-100 gap-2 align-items-center">
-              <div class="me-2">
-                <h6 class="mb-0">Total Sales</h6>
-                <small class="text-body">Refund</small>
+              <div class="progress" style="height: 8px;">
+                <div class="progress-bar" style="width: {{ min(100, $percentage) }}%"></div>
               </div>
-              <h6 class="mb-0 text-success">+$98</h6>
+              <small class="text-body-secondary">{{ number_format($percentage, 2) }}%</small>
             </div>
-          </div>
+          @empty
+            <p class="text-body-secondary mb-0">No payment summary available.</p>
+          @endforelse
         </div>
       </div>
     </div>
-    <!--/ Total Earning -->
 
-    <!-- Monthly Campaign State -->
-    <div class="col-xxl-4 col-md-6">
+    <div class="col-xl-4 col-md-6">
       <div class="card h-100">
-        <div class="card-header d-flex justify-content-between">
-          <div class="card-title mb-0">
-            <h5 class="mb-1">Monthly Campaign State</h5>
-            <p class="card-subtitle">8.52k Social Visiters</p>
-          </div>
-          <div class="dropdown">
-            <button class="btn btn-text-secondary rounded-pill text-body-secondary border-0 p-2 me-n1" type="button"
-              id="MonthlyCampaign" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
-              <i class="icon-base ti tabler-dots-vertical icon-md text-body-secondary"></i>
-            </button>
-            <div class="dropdown-menu dropdown-menu-end" aria-labelledby="MonthlyCampaign">
-              <a class="dropdown-item" href="javascript:void(0);">Refresh</a>
-              <a class="dropdown-item" href="javascript:void(0);">Download</a>
-              <a class="dropdown-item" href="javascript:void(0);">View All</a>
-            </div>
-          </div>
+        <div class="card-header">
+          <h5 class="mb-1">State Wise Collection</h5>
+          <p class="mb-0 text-body-secondary">Top billing states</p>
         </div>
         <div class="card-body">
-          <ul class="p-0 m-0">
-            <li class="mb-6 d-flex justify-content-between align-items-center">
-              <div class="badge bg-label-success rounded p-1_5"><i class="icon-base ti tabler-mail icon-md"></i></div>
-              <div class="d-flex justify-content-between w-100 flex-wrap">
-                <h6 class="mb-0 ms-4">Emails</h6>
-                <div class="d-flex">
-                  <p class="mb-0">12,346</p>
-                  <p class="ms-4 text-success mb-0">0.3%</p>
-                </div>
+          @forelse($stateCollections as $state)
+            <div class="d-flex justify-content-between align-items-center mb-4">
+              <div>
+                <h6 class="mb-0">{{ $state['state'] ?? 'Unknown' }}</h6>
+                <small class="text-body-secondary">{{ $state['count'] ?? 0 }} invoices</small>
               </div>
-            </li>
-            <li class="mb-6 d-flex justify-content-between align-items-center">
-              <div class="badge bg-label-info rounded p-1_5"><i class="icon-base ti tabler-link icon-md"></i></div>
-              <div class="d-flex justify-content-between w-100 flex-wrap">
-                <h6 class="mb-0 ms-4">Opened</h6>
-                <div class="d-flex">
-                  <p class="mb-0">8,734</p>
-                  <p class="ms-4 text-success mb-0">2.1%</p>
-                </div>
-              </div>
-            </li>
-            <li class="mb-6 d-flex justify-content-between align-items-center">
-              <div class="badge bg-label-warning rounded p-1_5"><i class="icon-base ti tabler-mouse icon-md"></i></div>
-              <div class="d-flex justify-content-between w-100 flex-wrap">
-                <h6 class="mb-0 ms-4">Clicked</h6>
-                <div class="d-flex">
-                  <p class="mb-0">967</p>
-                  <p class="ms-4 text-danger mb-0">1.4%</p>
-                </div>
-              </div>
-            </li>
-            <li class="mb-6 d-flex justify-content-between align-items-center">
-              <div class="badge bg-label-primary rounded p-1_5"><i class="icon-base ti tabler-users icon-md"></i></div>
-              <div class="d-flex justify-content-between w-100 flex-wrap">
-                <h6 class="mb-0 ms-4">Subscribe</h6>
-                <div class="d-flex">
-                  <p class="mb-0">345</p>
-                  <p class="ms-4 text-success mb-0">8.5%</p>
-                </div>
-              </div>
-            </li>
-            <li class="mb-6 d-flex justify-content-between align-items-center">
-              <div class="badge bg-label-secondary rounded p-1_5"><i
-                  class="icon-base ti tabler-alert-triangle icon-md"></i></div>
-              <div class="d-flex justify-content-between w-100 flex-wrap">
-                <h6 class="mb-0 ms-4">Complaints</h6>
-                <div class="d-flex">
-                  <p class="mb-0">10</p>
-                  <p class="ms-4 text-danger mb-0">1.5%</p>
-                </div>
-              </div>
-            </li>
-            <li class="mb-3 d-flex justify-content-between align-items-center">
-              <div class="badge bg-label-danger rounded p-1_5"><i class="icon-base ti tabler-ban icon-md"></i></div>
-              <div class="d-flex justify-content-between w-100 flex-wrap">
-                <h6 class="mb-0 ms-4">Unsubscribe</h6>
-                <div class="d-flex">
-                  <p class="mb-0">86</p>
-                  <p class="ms-4 text-success mb-0">0.8%</p>
-                </div>
-              </div>
-            </li>
-          </ul>
+              <strong>{{ $currencySymbol }}{{ number_format((float) ($state['amount'] ?? 0), 2) }}</strong>
+            </div>
+          @empty
+            <p class="text-body-secondary mb-0">No state collection data available.</p>
+          @endforelse
         </div>
       </div>
     </div>
-    <!--/ Monthly Campaign State -->
 
-    <!-- Source Visit -->
-    <div class="col-xxl-4 col-md-6 col-12">
+    <div class="col-xl-6">
       <div class="card h-100">
-        <div class="card-header d-flex justify-content-between">
-          <div class="card-title mb-0">
-            <h5 class="mb-1">Source Visits</h5>
-            <p class="card-subtitle">38.4k Visitors</p>
+        <div class="card-header d-flex justify-content-between align-items-center">
+          <div>
+            <h5 class="mb-1">Top Selling Products</h5>
+            <p class="mb-0 text-body-secondary">Based on invoice quantity</p>
           </div>
-          <div class="dropdown">
-            <button class="btn btn-text-secondary rounded-pill text-body-secondary border-0 p-2 me-n1" type="button"
-              id="sourceVisits" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
-              <i class="icon-base ti tabler-dots-vertical icon-md text-body-secondary"></i>
-            </button>
-            <div class="dropdown-menu dropdown-menu-end" aria-labelledby="sourceVisits">
-              <a class="dropdown-item" href="javascript:void(0);">Refresh</a>
-              <a class="dropdown-item" href="javascript:void(0);">Download</a>
-              <a class="dropdown-item" href="javascript:void(0);">View All</a>
-            </div>
-          </div>
+          <a href="{{ route($rolePrefix . '.inventory.items.index') }}" class="btn btn-sm btn-primary">View
+            Products</a>
         </div>
-        <div class="card-body">
-          <ul class="list-unstyled mb-0">
-            <li class="mb-6">
-              <div class="d-flex align-items-center">
-                <div class="badge bg-label-secondary text-body p-2 me-4 rounded"><i
-                    class="icon-base ti tabler-shadow icon-md"></i></div>
-                <div class="d-flex justify-content-between w-100 flex-wrap gap-2">
-                  <div class="me-2">
-                    <h6 class="mb-0">Direct Source</h6>
-                    <small class="text-body">Direct link click</small>
-                  </div>
-                  <div class="d-flex align-items-center">
-                    <p class="mb-0">1.2k</p>
-                    <div class="ms-4 badge bg-label-success">+4.2%</div>
-                  </div>
-                </div>
-              </div>
-            </li>
-            <li class="mb-6">
-              <div class="d-flex align-items-center">
-                <div class="badge bg-label-secondary text-body p-2 me-4 rounded"><i
-                    class="icon-base ti tabler-globe icon-md"></i></div>
-                <div class="d-flex justify-content-between w-100 flex-wrap gap-2">
-                  <div class="me-2">
-                    <h6 class="mb-0">Social Network</h6>
-                    <small class="text-body">Social Channels</small>
-                  </div>
-                  <div class="d-flex align-items-center">
-                    <p class="mb-0">31.5k</p>
-                    <div class="ms-4 badge bg-label-success">+8.2%</div>
-                  </div>
-                </div>
-              </div>
-            </li>
-            <li class="mb-6">
-              <div class="d-flex align-items-center">
-                <div class="badge bg-label-secondary text-body p-2 me-4 rounded"><i
-                    class="icon-base ti tabler-mail icon-md"></i></div>
-                <div class="d-flex justify-content-between w-100 flex-wrap gap-2">
-                  <div class="me-2">
-                    <h6 class="mb-0">Email Newsletter</h6>
-                    <small class="text-body">Mail Campaigns</small>
-                  </div>
-                  <div class="d-flex align-items-center">
-                    <p class="mb-0">893</p>
-                    <div class="ms-4 badge bg-label-success">+2.4%</div>
-                  </div>
-                </div>
-              </div>
-            </li>
-            <li class="mb-6">
-              <div class="d-flex align-items-center">
-                <div class="badge bg-label-secondary text-body p-2 me-4 rounded"><i
-                    class="icon-base ti tabler-external-link icon-md"></i></div>
-                <div class="d-flex justify-content-between w-100 flex-wrap gap-2">
-                  <div class="me-2">
-                    <h6 class="mb-0">Referrals</h6>
-                    <small class="text-body">Impact Radius Visits</small>
-                  </div>
-                  <div class="d-flex align-items-center">
-                    <p class="mb-0">342</p>
-                    <div class="ms-4 badge bg-label-danger">-0.4%</div>
-                  </div>
-                </div>
-              </div>
-            </li>
-            <li class="mb-6">
-              <div class="d-flex align-items-center">
-                <div class="badge bg-label-secondary text-body p-2 me-4 rounded"><i
-                    class="icon-base ti tabler-ad icon-md"></i></div>
-                <div class="d-flex justify-content-between w-100 flex-wrap gap-2">
-                  <div class="me-2">
-                    <h6 class="mb-0">ADVT</h6>
-                    <small class="text-body">Google ADVT</small>
-                  </div>
-                  <div class="d-flex align-items-center">
-                    <p class="mb-0">2.15k</p>
-                    <div class="ms-4 badge bg-label-success">+9.1%</div>
-                  </div>
-                </div>
-              </div>
-            </li>
-            <li>
-              <div class="d-flex align-items-center">
-                <div class="badge bg-label-secondary text-body p-2 me-4 rounded"><i
-                    class="icon-base ti tabler-star icon-md"></i></div>
-                <div class="d-flex justify-content-between w-100 flex-wrap gap-2">
-                  <div class="me-2">
-                    <h6 class="mb-0">Other</h6>
-                    <small class="text-body">Many Sources</small>
-                  </div>
-                  <div class="d-flex align-items-center">
-                    <p class="mb-0">12.5k</p>
-                    <div class="ms-4 badge bg-label-success">+6.2%</div>
-                  </div>
-                </div>
-              </div>
-            </li>
-          </ul>
-        </div>
-      </div>
-    </div>
-    <!--/ Source Visit -->
-
-    <!-- Projects table -->
-    <div class="col-xxl-8">
-      <div class="card">
-        <div class="table-responsive mb-4">
-          <table class="table datatable-project table-sm">
-            <thead class="border-top">
+        <div class="table-responsive">
+          <table class="table table-hover mb-0">
+            <thead>
               <tr>
-                <th></th>
-                <th></th>
-                <th>Project</th>
-                <th>Leader</th>
-                <th>Team</th>
-                <th class="w-px-200">Progress</th>
-                <th>Action</th>
+                <th>Product</th>
+                <th>Model No</th>
+                <th class="text-end">Qty Sold</th>
+                <th class="text-end">Sales</th>
               </tr>
             </thead>
+            <tbody>
+              @forelse($topProducts as $item)
+                <tr>
+                  <td>{{ $item->name ?? '-' }}</td>
+                  <td>{{ $item->model_no ?? '-' }}</td>
+                  <td class="text-end">{{ number_format((float) ($item->qty_sold ?? 0), 0) }}</td>
+                  <td class="text-end">{{ $currencySymbol }}{{ number_format((float) ($item->sales_amount ?? 0), 2) }}
+                  </td>
+                </tr>
+              @empty
+                <tr>
+                  <td colspan="4" class="text-center text-body-secondary py-4">No top product data found.</td>
+                </tr>
+              @endforelse
+            </tbody>
           </table>
         </div>
       </div>
     </div>
-    <!--/ Projects table -->
+
+    <div class="col-xl-6">
+      <div class="card h-100">
+        <div class="card-header d-flex justify-content-between align-items-center">
+          <div>
+            <h5 class="mb-1">Low / Out of Stock Items</h5>
+            <p class="mb-0 text-body-secondary">Immediate stock attention list</p>
+          </div>
+          <a href="{{ route($rolePrefix . '.inventory.tracker') }}" class="btn btn-sm btn-warning">Open Tracker</a>
+        </div>
+        <div class="table-responsive">
+          <table class="table table-hover mb-0">
+            <thead>
+              <tr>
+                <th>Product</th>
+                <th>Model</th>
+                <th class="text-end">Current Stock</th>
+                <th class="text-end">Reorder Level</th>
+              </tr>
+            </thead>
+            <tbody>
+              @forelse($lowStockProducts as $item)
+                <tr>
+                  <td>
+                    {{ $item->name ?? '-' }}
+                    @if ((float) ($item->current_stock ?? 0) <= 0)
+                      <span class="badge bg-label-danger ms-2">Out</span>
+                    @else
+                      <span class="badge bg-label-warning ms-2">Low</span>
+                    @endif
+                  </td>
+                  <td>{{ $item->model_no ?? '-' }}</td>
+                  <td class="text-end">{{ number_format((float) ($item->current_stock ?? 0), 0) }}</td>
+                  <td class="text-end">{{ number_format((float) ($item->reorder_level ?? 0), 0) }}</td>
+                </tr>
+              @empty
+                <tr>
+                  <td colspan="4" class="text-center text-body-secondary py-4">No low stock items found.</td>
+                </tr>
+              @endforelse
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-12">
+      <div class="card">
+        <div class="card-header d-flex justify-content-between align-items-center">
+          <div>
+            <h5 class="mb-1">Recent Invoices</h5>
+            <p class="mb-0 text-body-secondary">Latest created invoices with payment status</p>
+          </div>
+          <a href="{{ route($rolePrefix . '.invoices.index') }}" class="btn btn-sm btn-primary">View All</a>
+        </div>
+        <div class="table-responsive">
+          <table class="table table-hover mb-0">
+            <thead>
+              <tr>
+                <th>Invoice No</th>
+                <th>Date</th>
+                <th>Customer</th>
+                <th>Payment Mode</th>
+                <th>Status</th>
+                <th class="text-end">Total</th>
+                <th class="text-end">Paid</th>
+                <th class="text-end">Balance</th>
+              </tr>
+            </thead>
+            <tbody>
+              @forelse($recentInvoices as $invoice)
+                @php
+                  $status = strtoupper($invoice->payment_status ?? 'UNPAID');
+                  $badge = match ($status) {
+                      'PAID' => 'success',
+                      'PARTIAL' => 'warning',
+                      default => 'danger',
+                  };
+                @endphp
+                <tr>
+                  <td>
+                    <a href="{{ route($rolePrefix . '.invoices.show', $invoice->id) }}" class="fw-medium">
+                      {{ $invoice->invoice_no ?? 'INV-' . $invoice->id }}
+                    </a>
+                  </td>
+                  <td>
+                    {{ optional($invoice->invoice_date)->format('d-m-Y') ?? optional($invoice->created_at)->format('d-m-Y') }}
+                  </td>
+                  <td>{{ $invoice->customer_name ?? '-' }}</td>
+                  <td>{{ strtoupper($invoice->payment_mode ?? '-') }}</td>
+                  <td><span class="badge bg-label-{{ $badge }}">{{ $status }}</span></td>
+                  <td class="text-end">
+                    {{ $currencySymbol }}{{ number_format((float) ($invoice->grand_total ?? 0), 2) }}</td>
+                  <td class="text-end">
+                    {{ $currencySymbol }}{{ number_format((float) ($invoice->paid_amount ?? 0), 2) }}</td>
+                  <td class="text-end">
+                    {{ $currencySymbol }}{{ number_format((float) (($invoice->grand_total ?? 0) - ($invoice->paid_amount ?? 0)), 2) }}
+                  </td>
+                </tr>
+              @empty
+                <tr>
+                  <td colspan="8" class="text-center text-body-secondary py-4">No recent invoices found.</td>
+                </tr>
+              @endforelse
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
   </div>
 @endsection
+
+@push('page-script')
+  <script>
+    document.addEventListener('DOMContentLoaded', function() {
+      const monthlySales = @json($monthlySales);
+      const monthlySalesLabels = monthlySales.map(item => item.label ?? '');
+      const monthlySalesValues = monthlySales.map(item => Number(item.amount ?? 0));
+
+      const salesChartEl = document.querySelector('#monthlySalesChart');
+      if (salesChartEl && typeof ApexCharts !== 'undefined') {
+        const salesChart = new ApexCharts(salesChartEl, {
+          chart: {
+            type: 'bar',
+            height: 320,
+            toolbar: {
+              show: false
+            }
+          },
+          series: [{
+            name: 'Sales',
+            data: monthlySalesValues
+          }],
+          xaxis: {
+            categories: monthlySalesLabels
+          },
+          dataLabels: {
+            enabled: false
+          },
+          stroke: {
+            curve: 'smooth',
+            width: 2
+          },
+          plotOptions: {
+            bar: {
+              borderRadius: 6,
+              columnWidth: '45%'
+            }
+          },
+          grid: {
+            strokeDashArray: 5
+          },
+          tooltip: {
+            y: {
+              formatter: function(val) {
+                return '{{ $currencySymbol }}' + Number(val).toFixed(2);
+              }
+            }
+          }
+        });
+        salesChart.render();
+      }
+    });
+  </script>
+@endpush

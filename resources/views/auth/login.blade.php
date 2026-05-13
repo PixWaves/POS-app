@@ -1,10 +1,11 @@
 @php
   $customizerHidden = 'customizer-hide';
+  $configData = Helper::appClasses();
 @endphp
 
-@extends('layouts/blanklayout')
+@extends('layouts/blankLayout')
 
-@section('title', 'Login Basic - Pages')
+@section('title', 'Login')
 
 @section('vendor-style')
   @vite(['resources/assets/vendor/libs/@form-validation/form-validation.scss'])
@@ -23,82 +24,104 @@
 @endsection
 
 @section('content')
-  <div class="container-xxl">
-    <div class="authentication-wrapper authentication-basic container-p-y">
-      <div class="authentication-inner py-6">
-        <!-- Login -->
-        <div class="card">
-          <div class="card-body">
-            <!-- Logo -->
-            <div class="app-brand justify-content-center mb-6">
-              <a href="{{ url('/') }}" class="app-brand-link">
-                <span class="app-brand-logo demo">@include('_partials.macros')</span>
-                <span class="app-brand-text demo text-heading fw-bold">{{ config('variables.templateName') }}</span>
-              </a>
-            </div>
-            <!-- /Logo -->
-            <h4 class="mb-1">Welcome to {{ config('variables.templateName') }}! 👋</h4>
-            <p class="mb-6">Please sign-in to your account and start the adventure</p>
+  <div class="authentication-wrapper authentication-cover">
+    <!-- Logo -->
+    <a href="{{ url('/') }}" class="app-brand auth-cover-brand">
+      <span class="app-brand-logo demo">@include('_partials.macros')</span>
 
-            <form method="POST" action="{{ route('login.store') }}">
-              @csrf
+    </a>
+    <!-- /Logo -->
 
-              <div style="margin-bottom: 15px;">
-                <label>Email</label>
-                <input type="email" name="email" value="{{ old('email') }}" required
-                  style="width:100%; padding:10px;">
-              </div>
+    <div class="authentication-inner row m-0">
+      <!-- Left Side -->
+      <div class="d-none d-xl-flex col-xl-8 p-0">
+        <div class="auth-cover-bg d-flex justify-content-center align-items-center">
+          <img src="{{ asset('assets/img/illustrations/auth-login-illustration-' . $configData['theme'] . '.png') }}"
+            alt="auth-login-cover" class="my-5 auth-illustration"
+            data-app-light-img="illustrations/auth-login-illustration-light.png"
+            data-app-dark-img="illustrations/auth-login-illustration-dark.png" />
 
-              <div style="margin-bottom: 15px;">
-                <label>Password</label>
-                <input type="password" name="password" required style="width:100%; padding:10px;">
-              </div>
-
-              <div style="margin-bottom: 15px;">
-                <label>
-                  <input type="checkbox" name="remember"> Remember me
-                </label>
-              </div>
-
-              <button type="submit" style="padding:10px 20px;">Login</button>
-
-              <div style="margin-top:15px;">
-                <a href="{{ route('password.request') }}">Forgot password?</a>
-              </div>
-            </form>
-
-            <p class="text-center">
-              <span>New on our platform?</span>
-              <a href="{{ url('auth/register-basic') }}">
-                <span>Create an account</span>
-              </a>
-            </p>
-
-            <div class="divider my-6">
-              <div class="divider-text">or</div>
-            </div>
-
-            <div class="d-flex justify-content-center">
-              <a href="javascript:;" class="btn btn-icon rounded-circle btn-text-facebook me-1_5">
-                <i class="icon-base ti tabler-brand-facebook-filled icon-20px"></i>
-              </a>
-
-              <a href="javascript:;" class="btn btn-icon rounded-circle btn-text-twitter me-1_5">
-                <i class="icon-base ti tabler-brand-twitter-filled icon-20px"></i>
-              </a>
-
-              <a href="javascript:;" class="btn btn-icon rounded-circle btn-text-github me-1_5">
-                <i class="icon-base ti tabler-brand-github-filled icon-20px"></i>
-              </a>
-
-              <a href="javascript:;" class="btn btn-icon rounded-circle btn-text-google-plus">
-                <i class="icon-base ti tabler-brand-google-filled icon-20px"></i>
-              </a>
-            </div>
-          </div>
+          <img src="{{ asset('assets/img/illustrations/bg-shape-image-' . $configData['theme'] . '.png') }}"
+            alt="auth-login-cover" class="platform-bg" data-app-light-img="illustrations/bg-shape-image-light.png"
+            data-app-dark-img="illustrations/bg-shape-image-dark.png" />
         </div>
-        <!-- /Login -->
       </div>
+      <!-- /Left Side -->
+
+      <!-- Login Form -->
+      <div class="d-flex col-12 col-xl-4 align-items-center authentication-bg p-sm-12 p-6">
+        <div class="w-px-400 mx-auto mt-12 pt-5">
+          <h4 class="mb-1">Welcome! 👋</h4>
+          <p class="mb-6">Please sign in to your account</p>
+
+          @if (session('success'))
+            <div class="alert alert-success alert-dismissible mb-4" role="alert">
+              {{ session('success') }}
+              <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+            </div>
+          @endif
+
+          @if (session('error'))
+            <div class="alert alert-danger alert-dismissible mb-4" role="alert">
+              {{ session('error') }}
+              <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+            </div>
+          @endif
+
+          @if ($errors->any())
+            <div class="alert alert-danger mb-4">
+              <ul class="mb-0 ps-3">
+                @foreach ($errors->all() as $error)
+                  <li>{{ $error }}</li>
+                @endforeach
+              </ul>
+            </div>
+          @endif
+
+          <form id="formAuthentication" class="mb-6" method="POST" action="{{ route('login.store') }}">
+            @csrf
+
+            <div class="mb-6 form-control-validation">
+              <label for="email" class="form-label">Email</label>
+              <input type="email" class="form-control @error('email') is-invalid @enderror" id="email"
+                name="email" value="{{ old('email') }}" placeholder="Enter your email" required autofocus>
+              @error('email')
+                <div class="invalid-feedback">{{ $message }}</div>
+              @enderror
+            </div>
+
+            <div class="mb-6 form-password-toggle form-control-validation">
+              <label class="form-label" for="password">Password</label>
+              <div class="input-group input-group-merge">
+                <input type="password" id="password" class="form-control @error('password') is-invalid @enderror"
+                  name="password" placeholder="********" required>
+                <span class="input-group-text cursor-pointer">
+                  <i class="icon-base ti tabler-eye-off"></i>
+                </span>
+              </div>
+              @error('password')
+                <div class="invalid-feedback d-block">{{ $message }}</div>
+              @enderror
+            </div>
+
+            <div class="my-8">
+              <div class="d-flex justify-content-between">
+                <div class="form-check mb-0 ms-2">
+                  <input class="form-check-input" type="checkbox" id="remember-me" name="remember">
+                  <label class="form-check-label" for="remember-me">Remember me</label>
+                </div>
+
+                <a href="{{ route('password.request') }}">
+                  <p class="mb-0">Forgot Password?</p>
+                </a>
+              </div>
+            </div>
+
+            <button type="submit" class="btn btn-primary d-grid w-100">Login</button>
+          </form>
+        </div>
+      </div>
+      <!-- /Login Form -->
     </div>
   </div>
 @endsection

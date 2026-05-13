@@ -5,7 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\UpdateBusinessProfileRequest;
 
-class BusinessProfileController extends Controller
+class BusinessController extends Controller
 {
     public function edit()
     {

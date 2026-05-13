@@ -21,7 +21,14 @@ class UpdateUserRequest extends FormRequest
             'username' => ['nullable', 'string', 'max:255', Rule::unique('users', 'username')->ignore($userId)],
             'email' => ['nullable', 'email', 'max:255', Rule::unique('users', 'email')->ignore($userId)],
             'phone' => ['nullable', 'string', 'max:30'],
-            'role' => ['required', Rule::in(['Billing'])],
+            'designation' => ['nullable', 'string', 'max:255'],
+            'role' => ['required', Rule::in([
+                'Store Manager',
+                'Sales',
+                'Accounts',
+                'Delivery',
+                'Billing'
+            ])],
             'status' => ['nullable', 'boolean'],
             'can_login' => ['nullable', 'boolean'],
             'reset_password' => ['nullable', 'boolean'],

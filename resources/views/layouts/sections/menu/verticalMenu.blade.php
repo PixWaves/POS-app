@@ -1,6 +1,132 @@
 @php
+  use App\Models\Branch;
   use Illuminate\Support\Facades\Route;
+  use Illuminate\Support\Str;
+
   $configData = Helper::appClasses();
+  $menuContext = $menuContext ?? [
+      'rolePrefix' => null,
+      'activeBranchId' => null,
+      'userRoles' => [],
+  ];
+  $rolePrefixMap = [
+      'super-admin' => 'Super Admin',
+      'admin' => 'Admin',
+      'directors' => 'Directors',
+      'accounts' => 'Accounts',
+      'auditor' => 'Auditor',
+      'store-manager' => 'Store Manager',
+      'billing' => 'Billing',
+      'sales' => 'Sales',
+      'crm' => 'CRM',
+      'delivery' => 'Delivery',
+  ];
+  $normalizeRoleName = function ($role) {
+      return Str::of((string) $role)
+          ->replace(['_', '-'], ' ')
+          ->lower()
+          ->squish()
+          ->toString();
+  };
+
+  $currentRouteName = Route::currentRouteName();
+  $currentRoutePrefix = is_string($currentRouteName) && str_contains($currentRouteName, '.')
+      ? Str::before($currentRouteName, '.')
+      : null;
+  $currentPathPrefix = request()->segment(1);
+
+  if (auth()->check()) {
+      $user = auth()->user();
+      if (empty($menuContext['userRoles'])) {
+          $menuContext['userRoles'] = $user->getRoleNames()->toArray();
+      }
+
+      if (empty($menuContext['rolePrefix'])) {
+          foreach ($rolePrefixMap as $prefix => $roleName) {
+              if ($user->hasRole($roleName)) {
+                  $menuContext['rolePrefix'] = $prefix;
+                  break;
+              }
+          }
+      }
+
+      $routeBranch = request()->route('branch');
+      if ($routeBranch) {
+          $menuContext['activeBranchId'] = is_object($routeBranch) ? (int) ($routeBranch->id ?? 0) : (int) $routeBranch;
+      }
+
+      if (empty($menuContext['activeBranchId']) && session()->has('active_branch_id')) {
+          $menuContext['activeBranchId'] = (int) session('active_branch_id');
+      }
+
+      if (empty($menuContext['activeBranchId']) && !empty($user->default_branch_id)) {
+          $menuContext['activeBranchId'] = (int) $user->default_branch_id;
+      }
+
+      if (empty($menuContext['activeBranchId']) && !empty($user->business_id)) {
+          $menuContext['activeBranchId'] = Branch::query()
+              ->where('business_id', $user->business_id)
+              ->where('status', true)
+              ->orderBy('id')
+              ->value('id');
+      }
+
+      if (empty($menuContext['activeBranchId']) && method_exists($user, 'branches')) {
+          $menuContext['activeBranchId'] = $user->branches()
+              ->orderByDesc('branch_user.is_primary')
+              ->orderBy('branches.id')
+              ->value('branches.id');
+      }
+  }
+
+  if (empty($menuContext['rolePrefix'])) {
+      if (!empty($currentRoutePrefix) && isset($rolePrefixMap[$currentRoutePrefix])) {
+          $menuContext['rolePrefix'] = $currentRoutePrefix;
+      } elseif (!empty($currentPathPrefix) && isset($rolePrefixMap[$currentPathPrefix])) {
+          $menuContext['rolePrefix'] = $currentPathPrefix;
+      }
+  }
+
+  $normalizedUserRoles = array_values(
+      array_unique(
+          array_filter(
+              array_map($normalizeRoleName, (array) ($menuContext['userRoles'] ?? [])),
+          ),
+      ),
+  );
+
+  if (!empty($menuContext['rolePrefix']) && isset($rolePrefixMap[$menuContext['rolePrefix']])) {
+      $normalizedRoleFromPrefix = $normalizeRoleName($rolePrefixMap[$menuContext['rolePrefix']]);
+      if (!in_array($normalizedRoleFromPrefix, $normalizedUserRoles, true)) {
+          $normalizedUserRoles[] = $normalizedRoleFromPrefix;
+      }
+  }
+
+  $resolveMenuValue = function ($value) use ($menuContext) {
+      if (!is_string($value)) {
+          return $value;
+      }
+
+      return str_replace(
+          ['{role_prefix}', '{branch_id}'],
+          [
+              $menuContext['rolePrefix'] ?? '',
+              (string) ($menuContext['activeBranchId'] ?? ''),
+          ],
+          $value,
+      );
+  };
+  $resolveMenuUrl = function ($value) use ($resolveMenuValue, $menuContext) {
+      if (!is_string($value)) {
+          return 'javascript:void(0);';
+      }
+
+      if (str_contains($value, '{branch_id}') && empty($menuContext['activeBranchId'])) {
+          return 'javascript:void(0);';
+      }
+
+      return url($resolveMenuValue($value));
+  };
 @endphp
 
 <aside id="layout-menu" class="layout-menu menu-vertical menu"
@@ -38,27 +164,40 @@
         @php
           $activeClass = null;
           $currentRouteName = Route::currentRouteName();
+          $menuSlug = isset($menu->slug)
+              ? (is_array($menu->slug)
+                  ? array_map($resolveMenuValue, (array) $menu->slug)
+                  : $resolveMenuValue($menu->slug))
+              : null;
 
-          if ($currentRouteName === $menu->slug) {
-              $activeClass = 'active';
-          } elseif (isset($menu->submenu)) {
-              if (gettype($menu->slug) === 'array') {
-                  foreach ($menu->slug as $slug) {
-                      if (str_contains($currentRouteName, $slug) and strpos($currentRouteName, $slug) === 0) {
-                          $activeClass = 'active open';
-                      }
-                  }
-              } else {
-                  if (str_contains($currentRouteName, $menu->slug) and strpos($currentRouteName, $menu->slug) === 0) {
-                      $activeClass = 'active open';
+          $slugMatches = function ($slug) use ($currentRouteName) {
+              return !empty($slug) &&
+                  !empty($currentRouteName) &&
+                  ($currentRouteName === $slug || (str_contains($currentRouteName, $slug) && strpos($currentRouteName, $slug) === 0));
+          };
+
+          if (is_array($menuSlug)) {
+              foreach ($menuSlug as $slug) {
+                  if ($slugMatches($slug)) {
+                      $activeClass = isset($menu->submenu) ? 'active open' : 'active';
+                      break;
                   }
               }
+          } elseif ($slugMatches($menuSlug)) {
+              $activeClass = isset($menu->submenu) ? 'active open' : 'active';
           }
         @endphp
         @php
-          $userRoles = auth()->check() ? auth()->user()->getRoleNames()->toArray() : [];
           $allowedRoles = isset($menu->roles) ? (array) $menu->roles : [];
-          $canShowMenu = empty($allowedRoles) || count(array_intersect($userRoles, $allowedRoles)) > 0;
+          $normalizedAllowedRoles = array_values(
+              array_unique(
+                  array_filter(
+                      array_map($normalizeRoleName, $allowedRoles),
+                  ),
+              ),
+          );
+          $canShowMenu =
+              empty($normalizedAllowedRoles) || count(array_intersect($normalizedUserRoles, $normalizedAllowedRoles)) > 0;
         @endphp
 
         @if (!$canShowMenu)
@@ -67,7 +206,7 @@
 
         {{-- main menu --}}
         <li class="menu-item {{ $activeClass }}">
-          <a href="{{ isset($menu->url) ? url($menu->url) : 'javascript:void(0);' }}"
+          <a href="{{ isset($menu->url) ? $resolveMenuUrl($menu->url) : 'javascript:void(0);' }}"
             class="{{ isset($menu->submenu) ? 'menu-link menu-toggle' : 'menu-link' }}"
             @if (isset($menu->target) and !empty($menu->target)) target="_blank" @endif>
             @isset($menu->icon)

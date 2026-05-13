@@ -22,8 +22,7 @@ class WelcomeUserMail extends Mailable
 
     public function build()
     {
-        return $this->from('support@pixiecrm.in', 'NextGen Pro')
-            ->subject('Welcome to NextGen Pro')
+        return $this->subject('Your Login Details - ' . config('app.name'))
             ->view('emails.welcome-user');
     }
 }

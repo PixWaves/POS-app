@@ -20,4 +20,9 @@ class ProductCategory extends Model
     {
         return $this->belongsTo(Business::class);
     }
+
+    public function products()
+    {
+        return $this->hasMany(Product::class, 'category_id');
+    }
 }

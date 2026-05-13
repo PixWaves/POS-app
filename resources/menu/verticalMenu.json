@@ -1,58 +1,637 @@
 {
   "menu": [
     {
-      "url": "/super-admin/dashboard",
+      "url": "/{role_prefix}/dashboard",
       "name": "Dashboard",
       "icon": "menu-icon icon-base ti tabler-smart-home",
-      "slug": "super-admin.dashboard",
+      "slug": "{role_prefix}.dashboard",
       "roles": [
-        "Super Admin"
+        "Super Admin",
+        "Admin",
+        "Directors",
+        "Accounts",
+        "Auditor",
+        "Store Manager",
+        "Billing",
+        "Sales",
+        "CRM",
+        "Delivery"
       ]
     },
     {
-      "url": "/super-admin/businesses",
-      "name": "Businesses",
+      "name": "Business Management",
       "icon": "menu-icon icon-base ti tabler-building-store",
       "slug": "super-admin.businesses",
       "roles": [
         "Super Admin"
+      ],
+      "submenu": [
+        {
+          "url": "/super-admin/businesses",
+          "name": "Businesses",
+          "slug": "super-admin.businesses"
+        },
+        {
+          "url": "/super-admin/businesses/create",
+          "name": "Add Business",
+          "slug": "super-admin.businesses.create"
+        }
       ]
     },
     {
-      "url": "/admin/dashboard",
-      "name": "Dashboard",
-      "icon": "menu-icon icon-base ti tabler-smart-home",
-      "slug": "admin.dashboard",
+      "name": "Administration",
+      "icon": "menu-icon icon-base ti tabler-settings",
+      "slug": [
+        "admin.branches",
+        "admin.users",
+        "admin.business.profile"
+      ],
       "roles": [
         "Admin"
+      ],
+      "submenu": [
+        {
+          "url": "/admin/branches",
+          "name": "Branches",
+          "slug": "admin.branches"
+        },
+        {
+          "url": "/admin/users",
+          "name": "Users",
+          "slug": "admin.users"
+        },
+        {
+          "url": "/admin/business/profile",
+          "name": "Business Profile",
+          "slug": "admin.business.profile"
+        }
       ]
     },
     {
-      "url": "/admin/users",
-      "name": "Users",
+      "name": "Customer Management",
       "icon": "menu-icon icon-base ti tabler-users",
-      "slug": "admin.users",
-      "roles": [
-        "Admin"
-      ]
-    },
-    {
-      "url": "/items",
-      "name": "Inventory Management",
-      "icon": "menu-icon icon-base ti tabler-package",
-      "slug": "inventory.items",
+      "slug": [
+        "admin.customers",
+        "{role_prefix}.customers"
+      ],
       "roles": [
         "Admin",
-        "Store Manager"
+        "Store Manager",
+        "Billing",
+        "Sales",
+        "CRM"
+      ],
+      "submenu": [
+        {
+          "url": "/admin/customers",
+          "name": "Customers",
+          "slug": "admin.customers",
+          "roles": [
+            "Admin"
+          ]
+        },
+        {
+          "url": "/{role_prefix}/branches/{branch_id}/customers",
+          "name": "Customers",
+          "slug": "{role_prefix}.customers",
+          "roles": [
+            "Store Manager",
+            "Billing",
+            "Sales",
+            "CRM"
+          ]
+        }
       ]
     },
     {
-      "url": "/billing/dashboard",
-      "name": "Dashboard",
-      "icon": "menu-icon icon-base ti tabler-smart-home",
-      "slug": "billing.dashboard",
+      "name": "Inventory",
+      "icon": "menu-icon icon-base ti tabler-package",
+      "slug": [
+        "admin.inventory",
+        "{role_prefix}.inventory"
+      ],
       "roles": [
-        "Billing"
+        "Admin",
+        "Directors",
+        "Accounts",
+        "Store Manager",
+        "Billing",
+        "Sales"
+      ],
+      "submenu": [
+        {
+          "url": "/admin/inventory/categories",
+          "name": "Categories",
+          "slug": "admin.inventory.categories",
+          "roles": [
+            "Admin"
+          ]
+        },
+        {
+          "url": "/admin/inventory/items",
+          "name": "Items",
+          "slug": "admin.inventory.items",
+          "roles": [
+            "Admin"
+          ]
+        },
+        {
+          "url": "/admin/inventory/items/create",
+          "name": "Add Item",
+          "slug": "admin.inventory.items.create",
+          "roles": [
+            "Admin"
+          ]
+        },
+        {
+          "url": "/admin/inventory/import",
+          "name": "Import Inventory",
+          "slug": "admin.inventory.import",
+          "roles": [
+            "Admin"
+          ]
+        },
+        {
+          "url": "/admin/inventory/tracker",
+          "name": "Inventory Tracker",
+          "slug": "admin.inventory.tracker",
+          "roles": [
+            "Admin"
+          ]
+        },
+        {
+          "url": "/admin/inventory/transfers",
+          "name": "Stock Transfers",
+          "slug": "admin.inventory.transfers",
+          "roles": [
+            "Admin"
+          ]
+        },
+        {
+          "url": "/admin/inventory/transfers/create",
+          "name": "New Transfer",
+          "slug": "admin.inventory.transfers.create",
+          "roles": [
+            "Admin"
+          ]
+        },
+        {
+          "url": "/admin/inventory/movements",
+          "name": "Stock Audit",
+          "slug": "admin.inventory.movements",
+          "roles": [
+            "Admin"
+          ]
+        },
+        {
+          "url": "/admin/inventory/purchase-needed",
+          "name": "Purchase Needed",
+          "slug": "admin.inventory.purchase-needed",
+          "roles": [
+            "Admin"
+          ]
+        },
+        {
+          "url": "/admin/inventory/purchase-orders",
+          "name": "Purchase Orders",
+          "slug": "admin.inventory.purchase-orders",
+          "roles": [
+            "Admin"
+          ]
+        },
+        {
+          "url": "/{role_prefix}/branches/{branch_id}/inventory/categories",
+          "name": "Categories",
+          "slug": "{role_prefix}.inventory.categories",
+          "roles": [
+            "Directors",
+            "Accounts",
+            "Store Manager",
+            "Billing",
+            "Sales"
+          ]
+        },
+        {
+          "url": "/{role_prefix}/branches/{branch_id}/inventory/items",
+          "name": "Items",
+          "slug": "{role_prefix}.inventory.items",
+          "roles": [
+            "Directors",
+            "Accounts",
+            "Store Manager",
+            "Billing",
+            "Sales"
+          ]
+        },
+        {
+          "url": "/{role_prefix}/branches/{branch_id}/inventory/items/create",
+          "name": "Add Item",
+          "slug": "{role_prefix}.inventory.items.create",
+          "roles": [
+            "Store Manager"
+          ]
+        },
+        {
+          "url": "/{role_prefix}/branches/{branch_id}/inventory/import",
+          "name": "Import Inventory",
+          "slug": "{role_prefix}.inventory.import",
+          "roles": [
+            "Store Manager"
+          ]
+        },
+        {
+          "url": "/{role_prefix}/branches/{branch_id}/inventory/tracker",
+          "name": "Inventory Tracker",
+          "slug": "{role_prefix}.inventory.tracker",
+          "roles": [
+            "Directors",
+            "Accounts",
+            "Store Manager",
+            "Billing",
+            "Sales"
+          ]
+        },
+        {
+          "url": "/{role_prefix}/branches/{branch_id}/inventory/transfers",
+          "name": "Stock Transfers",
+          "slug": "{role_prefix}.inventory.transfers",
+          "roles": [
+            "Directors",
+            "Accounts",
+            "Store Manager",
+            "Billing",
+            "Sales"
+          ]
+        },
+        {
+          "url": "/{role_prefix}/branches/{branch_id}/inventory/transfers/create",
+          "name": "New Transfer",
+          "slug": "{role_prefix}.inventory.transfers.create",
+          "roles": [
+            "Store Manager"
+          ]
+        },
+        {
+          "url": "/{role_prefix}/branches/{branch_id}/inventory/movements",
+          "name": "Stock Audit",
+          "slug": "{role_prefix}.inventory.movements",
+          "roles": [
+            "Directors",
+            "Accounts",
+            "Store Manager",
+            "Billing",
+            "Sales"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Dealer Management",
+      "icon": "menu-icon icon-base ti tabler-user-dollar",
+      "slug": [
+        "admin.dealers",
+        "{role_prefix}.dealers"
+      ],
+      "roles": [
+        "Admin",
+        "Directors",
+        "Accounts",
+        "Auditor",
+        "Store Manager",
+        "Billing",
+        "Sales"
+      ],
+      "submenu": [
+        {
+          "url": "/admin/dealers",
+          "name": "Dealers",
+          "slug": "admin.dealers",
+          "roles": [
+            "Admin"
+          ]
+        },
+        {
+          "url": "/admin/dealers/create",
+          "name": "Add Dealer",
+          "slug": "admin.dealers.create",
+          "roles": [
+            "Admin"
+          ]
+        },
+        {
+          "url": "/{role_prefix}/branches/{branch_id}/dealers",
+          "name": "Dealers",
+          "slug": "{role_prefix}.dealers",
+          "roles": [
+            "Directors",
+            "Accounts",
+            "Auditor",
+            "Store Manager",
+            "Billing",
+            "Sales"
+          ]
+        },
+        {
+          "url": "/{role_prefix}/branches/{branch_id}/dealers/create",
+          "name": "Add Dealer",
+          "slug": "{role_prefix}.dealers.create",
+          "roles": [
+            "Auditor",
+            "Store Manager",
+            "Billing",
+            "Sales"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Sales Documents",
+      "icon": "menu-icon icon-base ti tabler-file-invoice",
+      "slug": [
+        "admin.quotations",
+        "admin.proforma",
+        "admin.invoices",
+        "{role_prefix}.quotations",
+        "{role_prefix}.proforma",
+        "{role_prefix}.invoices"
+      ],
+      "roles": [
+        "Admin",
+        "Directors",
+        "Accounts",
+        "Auditor",
+        "Store Manager",
+        "Billing",
+        "Sales",
+        "CRM",
+        "Delivery"
+      ],
+      "submenu": [
+        {
+          "url": "/admin/quotations",
+          "name": "Quotations",
+          "slug": "admin.quotations",
+          "roles": [
+            "Admin"
+          ]
+        },
+        {
+          "url": "/admin/proforma-invoices",
+          "name": "Proforma Invoices",
+          "slug": "admin.proforma",
+          "roles": [
+            "Admin"
+          ]
+        },
+        {
+          "url": "/admin/invoices",
+          "name": "Tax Invoices",
+          "slug": "admin.invoices",
+          "roles": [
+            "Admin"
+          ]
+        },
+        {
+          "url": "/{role_prefix}/branches/{branch_id}/quotations",
+          "name": "Quotations",
+          "slug": "{role_prefix}.quotations",
+          "roles": [
+            "Directors",
+            "Auditor",
+            "Store Manager",
+            "Billing",
+            "Sales",
+            "CRM"
+          ]
+        },
+        {
+          "url": "/{role_prefix}/branches/{branch_id}/proforma-invoices",
+          "name": "Proforma Invoices",
+          "slug": "{role_prefix}.proforma",
+          "roles": [
+            "Directors",
+            "Auditor",
+            "Store Manager",
+            "Billing",
+            "Sales",
+            "CRM"
+          ]
+        },
+        {
+          "url": "/{role_prefix}/branches/{branch_id}/invoices",
+          "name": "Tax Invoices",
+          "slug": "{role_prefix}.invoices",
+          "roles": [
+            "Directors",
+            "Accounts",
+            "Auditor",
+            "Store Manager",
+            "Billing",
+            "Sales",
+            "Delivery"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Financial Operations",
+      "icon": "menu-icon icon-base ti tabler-receipt-2",
+      "slug": [
+        "admin.vouchers",
+        "admin.invoice-payments",
+        "admin.reports.vouchers",
+        "{role_prefix}.vouchers",
+        "{role_prefix}.invoice-payments",
+        "{role_prefix}.reports.vouchers"
+      ],
+      "roles": [
+        "Admin",
+        "Accounts",
+        "Auditor",
+        "Store Manager",
+        "Billing",
+        "Sales"
+      ],
+      "submenu": [
+        {
+          "url": "/admin/vouchers",
+          "name": "Vouchers",
+          "slug": "admin.vouchers",
+          "roles": [
+            "Admin"
+          ]
+        },
+        {
+          "url": "/admin/vouchers/create?type=expense",
+          "name": "Add Expense",
+          "slug": "admin.vouchers.create",
+          "roles": [
+            "Admin"
+          ]
+        },
+        {
+          "url": "/admin/vouchers/create?type=income",
+          "name": "Add Income",
+          "slug": "admin.vouchers.create",
+          "roles": [
+            "Admin"
+          ]
+        },
+        {
+          "url": "/admin/invoice-payments",
+          "name": "Payment Entries",
+          "slug": "admin.invoice-payments",
+          "roles": [
+            "Admin"
+          ]
+        },
+        {
+          "url": "/admin/invoice-payments/create",
+          "name": "Add Collection",
+          "slug": "admin.invoice-payments.create",
+          "roles": [
+            "Admin"
+          ]
+        },
+        {
+          "url": "/admin/reports/vouchers",
+          "name": "Voucher Reports",
+          "slug": "admin.reports.vouchers",
+          "roles": [
+            "Admin"
+          ]
+        },
+        {
+          "url": "/{role_prefix}/branches/{branch_id}/vouchers",
+          "name": "Vouchers",
+          "slug": "{role_prefix}.vouchers",
+          "roles": [
+            "Accounts",
+            "Auditor",
+            "Store Manager",
+            "Billing"
+          ]
+        },
+        {
+          "url": "/{role_prefix}/branches/{branch_id}/invoice-payments",
+          "name": "Payment Entries",
+          "slug": "{role_prefix}.invoice-payments",
+          "roles": [
+            "Accounts",
+            "Auditor",
+            "Store Manager",
+            "Billing",
+            "Sales"
+          ]
+        },
+        {
+          "url": "/{role_prefix}/branches/{branch_id}/invoice-payments/create",
+          "name": "Add Collection",
+          "slug": "{role_prefix}.invoice-payments.create",
+          "roles": [
+            "Auditor",
+            "Store Manager",
+            "Billing",
+            "Sales"
+          ]
+        },
+        {
+          "url": "/{role_prefix}/branches/{branch_id}/vouchers/create?type=expense",
+          "name": "Add Expense",
+          "slug": "{role_prefix}.vouchers.create",
+          "roles": [
+            "Auditor",
+            "Store Manager",
+            "Billing"
+          ]
+        },
+        {
+          "url": "/{role_prefix}/branches/{branch_id}/vouchers/create?type=income",
+          "name": "Add Income",
+          "slug": "{role_prefix}.vouchers.create",
+          "roles": [
+            "Auditor",
+            "Store Manager",
+            "Billing"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Branches",
+      "icon": "menu-icon icon-base ti tabler-building-community",
+      "slug": "directors.branches",
+      "roles": [
+        "Directors"
+      ],
+      "submenu": [
+        {
+          "url": "/directors/branches",
+          "name": "Branch List",
+          "slug": "directors.branches"
+        }
+      ]
+    },
+    {
+      "name": "Reports",
+      "icon": "menu-icon icon-base ti tabler-chart-bar",
+      "slug": [
+        "admin.reports.sales",
+        "admin.reports.vouchers",
+        "{role_prefix}.reports.sales",
+        "{role_prefix}.reports.vouchers"
+      ],
+      "roles": [
+        "Admin",
+        "Directors",
+        "Accounts",
+        "Auditor",
+        "Store Manager",
+        "Billing",
+        "Sales"
+      ],
+      "submenu": [
+        {
+          "url": "/admin/reports/sales",
+          "name": "Sales Reports",
+          "slug": "admin.reports.sales",
+          "roles": [
+            "Admin"
+          ]
+        },
+        {
+          "url": "/admin/reports/vouchers",
+          "name": "Income & Expense Reports",
+          "slug": "admin.reports.vouchers",
+          "roles": [
+            "Admin"
+          ]
+        },
+        {
+          "url": "/{role_prefix}/reports/sales",
+          "name": "Sales Reports",
+          "slug": "{role_prefix}.reports.sales",
+          "roles": [
+            "Directors",
+            "Accounts",
+            "Auditor",
+            "Store Manager",
+            "Billing",
+            "Sales"
+          ]
+        },
+        {
+          "url": "/{role_prefix}/reports/vouchers",
+          "name": "Income & Expense Reports",
+          "slug": "{role_prefix}.reports.vouchers",
+          "roles": [
+            "Directors",
+            "Accounts",
+            "Auditor",
+            "Store Manager",
+            "Billing"
+          ]
+        }
       ]
     },
     {
@@ -63,7 +642,14 @@
       "roles": [
         "Super Admin",
         "Admin",
-        "Billing"
+        "Directors",
+        "Accounts",
+        "Auditor",
+        "Store Manager",
+        "Billing",
+        "Sales",
+        "CRM",
+        "Delivery"
       ]
     }
   ]

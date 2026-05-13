@@ -8,6 +8,7 @@ class Product extends Model
 {
     protected $fillable = [
         'business_id',
+        'branch_id',
         'category_id',
         'brand_id',
         'manufacturer_id',
@@ -25,6 +26,7 @@ class Product extends Model
         'model_no',
         'part_no',
         'purchase_price',
+        'dealer_price',
         'purchase_account_id',
         'purchase_description',
         'preferred_vendor',
@@ -64,12 +66,13 @@ class Product extends Model
     {
         return [
             'purchase_price' => 'decimal:2',
+            'dealer_price' => 'decimal:2',
             'sales_price' => 'decimal:2',
             'mrp' => 'decimal:2',
             'tax_percent' => 'decimal:2',
-            'opening_stock' => 'decimal:3',
-            'current_stock' => 'decimal:3',
-            'reorder_level' => 'decimal:3',
+            'opening_stock' => 'integer',
+            'current_stock' => 'integer',
+            'reorder_level' => 'integer',
             'weight' => 'decimal:3',
             'length' => 'decimal:3',
             'width' => 'decimal:3',
@@ -105,4 +108,30 @@ class Product extends Model
     {
         return $this->belongsTo(Unit::class);
     }
+
+    public function stocks()
+    {
+        return $this->hasMany(InventoryStock::class);
+    }
+
+    public function branchStocks()
+{
+    return $this->hasMany(\App\Models\ProductBranchStock::class);
+}
+
+public function stockMovements()
+{
+    return $this->hasMany(\App\Models\StockMovement::class);
+}
+
+public function stockTransferItems()
+{
+    return $this->hasMany(\App\Models\StockTransferItem::class);
+}
+
+public function branch()
+{
+    return $this->belongsTo(\App\Models\Branch::class);
+}
+
 }

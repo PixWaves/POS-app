@@ -23,14 +23,14 @@ class InventoryFormMasterSeeder extends Seeder
                 ], ['status' => true]);
             }
 
-            foreach (['Samsung', 'LG', 'Sony', 'Generic'] as $name) {
+            foreach (['AEONIC', 'Kitchen Home', 'iBREW'] as $name) {
                 Brand::firstOrCreate([
                     'business_id' => $business->id,
                     'name' => $name,
                 ], ['status' => true]);
             }
 
-            foreach (['ABC Manufacturing', 'XYZ Industries', 'Generic Maker'] as $name) {
+            foreach (['PRADEEP'] as $name) {
                 Manufacturer::firstOrCreate([
                     'business_id' => $business->id,
                     'name' => $name,

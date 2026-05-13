@@ -22,6 +22,8 @@ class UpdateBusinessProfileRequest extends FormRequest
             'phone' => ['nullable', 'string', 'max:30'],
             'website' => ['nullable', 'string', 'max:255'],
             'gstin' => ['nullable', 'string', 'max:50'],
+            'upi_id' => ['nullable', 'string', 'max:100'],
+            'pan_no' => ['nullable', 'string', 'max:50'],
             'address_line_1' => ['nullable', 'string', 'max:255'],
             'address_line_2' => ['nullable', 'string', 'max:255'],
             'city' => ['nullable', 'string', 'max:255'],
@@ -33,8 +35,32 @@ class UpdateBusinessProfileRequest extends FormRequest
             'language' => ['nullable', 'string', 'max:100'],
             'date_format' => ['nullable', 'string', 'max:50'],
             'date_separator' => ['nullable', 'string', 'max:10'],
+
             'invoice_prefix' => ['nullable', 'string', 'max:30'],
-            'logo' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:1024'],
+            'invoice_start_number' => ['nullable', 'integer', 'min:1'],
+            'invoice_due_days' => ['nullable', 'integer', 'min:0'],
+            'invoice_footer' => ['nullable', 'string'],
+            'invoice_terms' => ['nullable', 'string'],
+
+            'show_logo_on_invoice' => ['nullable', 'boolean'],
+            'show_bank_details_on_invoice' => ['nullable', 'boolean'],
+            'show_upi_on_invoice' => ['nullable', 'boolean'],
+
+            'bank_account_name' => ['nullable', 'string', 'max:255'],
+            'bank_name' => ['nullable', 'string', 'max:255'],
+            'bank_branch' => ['nullable', 'string', 'max:255'],
+            'bank_account_number' => ['nullable', 'string', 'max:100'],
+            'bank_ifsc' => ['nullable', 'string', 'max:50'],
+            'bank_swift_code' => ['nullable', 'string', 'max:50'],
+            'whatsapp_enabled' => ['nullable', 'boolean'],
+            'whatsapp_api_key' => ['nullable', 'string'],
+            'whatsapp_phone_number_id' => ['nullable', 'string', 'max:80'],
+            'whatsapp_message_id' => ['nullable', 'string', 'max:80'],
+            'whatsapp_template_name' => ['nullable', 'string', 'max:120'],
+            'whatsapp_template_language' => ['nullable', 'string', 'max:20'],
+            'whatsapp_invoice_template' => ['nullable', 'string'],
+
+            'logo' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
         ];
     }
 }

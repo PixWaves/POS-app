@@ -81,4 +81,47 @@ class User extends Authenticatable implements MustVerifyEmail
     {
         return $this->hasRole('Billing');
     }
+
+
+
+public function defaultBranch()
+{
+    return $this->belongsTo(Branch::class, 'default_branch_id');
+}
+
+public function branches()
+{
+    return $this->belongsToMany(Branch::class, 'branch_user')
+        ->withPivot(['business_id', 'is_primary'])
+        ->withTimestamps();
+}
+
+public function hasBusinessWideBranchAccess(): bool
+{
+    return $this->hasAnyRole(['Admin', 'Directors', 'Accounts', 'Auditor']);
+}
+
+public function hasBranchAccess($branchId): bool
+{
+    if ($this->hasRole('Super Admin')) {
+        return true;
+    }
+
+    if ($this->hasBusinessWideBranchAccess()) {
+        return true;
+    }
+
+    return $this->branches()->where('branches.id', $branchId)->exists();
+}
+
+public function createdStockTransfers()
+{
+    return $this->hasMany(\App\Models\StockTransfer::class, 'created_by');
+}
+
+public function performedStockMovements()
+{
+    return $this->hasMany(\App\Models\StockMovement::class, 'performed_by');
+}
+
 }
