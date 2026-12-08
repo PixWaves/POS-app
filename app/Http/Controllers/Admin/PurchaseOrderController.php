@@ -43,7 +43,7 @@ class PurchaseOrderController extends Controller
             ->where('status', 1)
             ->when($branchId, fn ($query) => $query->where('branch_id', $branchId))
             ->orderBy('name')
-            ->get(['id', 'branch_id', 'name', 'sku', 'model_no', 'purchase_price', 'current_stock', 'reorder_level']);
+            ->get(['id', 'branch_id', 'name', 'item_code', 'model_no', 'purchase_price', 'current_stock', 'reorder_level']);
     }
 
     protected function suggestedProducts(?int $branchId = null, ?string $productIds = null): Collection
@@ -74,14 +74,14 @@ class PurchaseOrderController extends Controller
 
         return $query
             ->orderBy('name')
-            ->get(['id', 'branch_id', 'name', 'sku', 'model_no', 'purchase_price', 'current_stock', 'reorder_level'])
+            ->get(['id', 'branch_id', 'name', 'item_code', 'model_no', 'purchase_price', 'current_stock', 'reorder_level'])
             ->map(function ($product) {
                 $suggestedQty = max((int) $product->reorder_level - (int) $product->current_stock, 0);
 
                 return [
                     'product_id' => $product->id,
                     'name' => $product->name,
-                    'sku' => $product->sku,
+                    'item_code' => $product->item_code,
                     'model_no' => $product->model_no,
                     'qty' => $suggestedQty > 0 ? $suggestedQty : 1,
                     'unit_cost' => (float) ($product->purchase_price ?? 0),

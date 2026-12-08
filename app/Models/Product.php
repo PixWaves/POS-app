@@ -3,6 +3,8 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 
 class Product extends Model
 {
@@ -24,9 +26,20 @@ class Product extends Model
         'hsn_sac_code',
         'tax_preference',
         'model_no',
+        'serial_no',
+        'invoice_group',
+        'model_uniqueness_key',
         'part_no',
         'purchase_price',
         'dealer_price',
+        'reseller_price',
+        'price_15',
+        'price_20',
+        'price_25',
+        'price_30',
+        'price_40',
+        'price_50',
+        'price_55',
         'purchase_account_id',
         'purchase_description',
         'preferred_vendor',
@@ -34,6 +47,7 @@ class Product extends Model
         'sales_account_id',
         'sales_description',
         'mrp',
+        'listing_price',
         'tax_percent',
         'intra_tax_rate_id',
         'inter_tax_rate_id',
@@ -67,8 +81,17 @@ class Product extends Model
         return [
             'purchase_price' => 'decimal:2',
             'dealer_price' => 'decimal:2',
+            'reseller_price' => 'decimal:2',
+            'price_15' => 'decimal:2',
+            'price_20' => 'decimal:2',
+            'price_25' => 'decimal:2',
+            'price_30' => 'decimal:2',
+            'price_40' => 'decimal:2',
+            'price_50' => 'decimal:2',
+            'price_55' => 'decimal:2',
             'sales_price' => 'decimal:2',
             'mrp' => 'decimal:2',
+            'listing_price' => 'decimal:2',
             'tax_percent' => 'decimal:2',
             'opening_stock' => 'integer',
             'current_stock' => 'integer',
@@ -82,6 +105,31 @@ class Product extends Model
             'is_serialized' => 'boolean',
             'status' => 'boolean',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        static::saving(function (Product $product) {
+            static $hasUniquenessGuard;
+
+            $hasUniquenessGuard ??= Schema::hasColumn('products', 'model_uniqueness_key');
+
+            if (! $hasUniquenessGuard) {
+                return;
+            }
+
+            // model_uniqueness_key is the normalized model hash.
+            // DB uniqueness is scoped by (business_id, branch_id, model_uniqueness_key),
+            // so the same model number is allowed on different branches.
+            if (! $product->isDirty('model_no') && filled($product->model_uniqueness_key)) {
+                return;
+            }
+
+            $normalized = Str::upper(trim((string) $product->model_no));
+            $product->model_uniqueness_key = $normalized !== ''
+                ? hash('sha256', $normalized)
+                : null;
+        });
     }
 
     public function images()
@@ -115,23 +163,22 @@ class Product extends Model
     }
 
     public function branchStocks()
-{
-    return $this->hasMany(\App\Models\ProductBranchStock::class);
-}
+    {
+        return $this->hasMany(ProductBranchStock::class);
+    }
 
-public function stockMovements()
-{
-    return $this->hasMany(\App\Models\StockMovement::class);
-}
+    public function stockMovements()
+    {
+        return $this->hasMany(StockMovement::class);
+    }
 
-public function stockTransferItems()
-{
-    return $this->hasMany(\App\Models\StockTransferItem::class);
-}
+    public function stockTransferItems()
+    {
+        return $this->hasMany(StockTransferItem::class);
+    }
 
-public function branch()
-{
-    return $this->belongsTo(\App\Models\Branch::class);
-}
-
+    public function branch()
+    {
+        return $this->belongsTo(Branch::class);
+    }
 }

@@ -55,27 +55,10 @@
           $menuContext['activeBranchId'] = is_object($routeBranch) ? (int) ($routeBranch->id ?? 0) : (int) $routeBranch;
       }
 
-      if (empty($menuContext['activeBranchId']) && session()->has('active_branch_id')) {
-          $menuContext['activeBranchId'] = (int) session('active_branch_id');
-      }
-
-      if (empty($menuContext['activeBranchId']) && !empty($user->default_branch_id)) {
-          $menuContext['activeBranchId'] = (int) $user->default_branch_id;
-      }
-
-      if (empty($menuContext['activeBranchId']) && !empty($user->business_id)) {
-          $menuContext['activeBranchId'] = Branch::query()
-              ->where('business_id', $user->business_id)
-              ->where('status', true)
-              ->orderBy('id')
-              ->value('id');
-      }
-
-      if (empty($menuContext['activeBranchId']) && method_exists($user, 'branches')) {
-          $menuContext['activeBranchId'] = $user->branches()
-              ->orderByDesc('branch_user.is_primary')
-              ->orderBy('branches.id')
-              ->value('branches.id');
+      if (empty($menuContext['activeBranchId']) && method_exists($user, 'preferredBranchId')) {
+          $menuContext['activeBranchId'] = $user->preferredBranchId(
+              session()->has('active_branch_id') ? (int) session('active_branch_id') : null,
+          );
       }
   }
 

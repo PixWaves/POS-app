@@ -5,6 +5,8 @@ namespace App\Support;
 use App\Models\AccountLedger;
 use App\Models\Invoice;
 use App\Models\InvoicePayment;
+use App\Services\AccountingPostingService;
+use Illuminate\Support\Facades\Schema;
 
 trait InvoicePaymentSupport
 {
@@ -30,7 +32,7 @@ trait InvoicePaymentSupport
             return;
         }
 
-        InvoicePayment::create([
+        $payment = InvoicePayment::create([
             'business_id' => $invoice->business_id,
             'branch_id' => $invoice->branch_id,
             'invoice_id' => $invoice->id,
@@ -45,12 +47,19 @@ trait InvoicePaymentSupport
             'source' => 'legacy',
             'created_by' => $invoice->created_by,
         ]);
+
+        app(AccountingPostingService::class)->postInvoicePayment($payment->fresh(['invoice', 'paymentAccount', 'branch']));
     }
 
     protected function syncInitialInvoicePayment(Invoice $invoice, float $requestedInitialPaid): void
     {
         $paymentMode = strtoupper(trim((string) $invoice->payment_mode));
         $grandTotal = round((float) ($invoice->grand_total ?? 0), 2);
+        $advanceAppliedAmount = round((float) ($invoice->advance_applied_amount ?? 0), 2);
+        $tdsAmount = Schema::hasColumn('invoices', 'tds_amount')
+            ? round((float) ($invoice->tds_amount ?? 0), 2)
+            : 0.0;
+        $collectibleAmount = round(max(0, $grandTotal - $advanceAppliedAmount - $tdsAmount), 2);
 
         $manualPaid = round(
             (float) $this->invoicePaymentsQuery($invoice)
@@ -59,16 +68,18 @@ trait InvoicePaymentSupport
             2,
         );
 
-        if ($manualPaid > $grandTotal) {
+        if ($manualPaid > $collectibleAmount) {
             throw new \RuntimeException('Collected payment is greater than invoice total. Please adjust payment entries first.');
         }
 
-        $allowedInitialPaid = max(0, round($grandTotal - $manualPaid, 2));
+        $allowedInitialPaid = max(0, round($collectibleAmount - $manualPaid, 2));
         $initialPaid = $paymentMode === 'CREDIT'
             ? 0
             : min(max(0, round($requestedInitialPaid, 2)), $allowedInitialPaid);
 
         $initialQuery = $this->invoicePaymentsQuery($invoice)->whereIn('source', ['invoice', 'legacy']);
+
+        $deletedInitialPaymentIds = [];
 
         if ($initialPaid > 0 && $paymentMode !== '') {
             $initialPayment = $initialQuery->first() ?: new InvoicePayment([
@@ -89,12 +100,22 @@ trait InvoicePaymentSupport
             $initialPayment->source = 'invoice';
             $initialPayment->created_by = $invoice->created_by ?: auth()->id();
             $initialPayment->save();
+            app(AccountingPostingService::class)->postInvoicePayment($initialPayment->fresh(['invoice', 'paymentAccount', 'branch']));
         } else {
+            $deletedInitialPaymentIds = $initialQuery->pluck('id')->map(fn ($id) => (int) $id)->all();
             $initialQuery->delete();
         }
 
         $this->syncInvoicePaymentRelations($invoice);
         $this->recalculateInvoiceCollections($invoice);
+        $this->syncInvoicePaymentJournals($invoice);
+
+        foreach ($deletedInitialPaymentIds as $paymentId) {
+            app(AccountingPostingService::class)->deleteInvoicePayment(new InvoicePayment([
+                'id' => $paymentId,
+                'business_id' => $invoice->business_id,
+            ]));
+        }
     }
 
     protected function syncInvoicePaymentRelations(Invoice $invoice): void
@@ -113,11 +134,18 @@ trait InvoicePaymentSupport
 
         $paidAmount = round((float) $this->invoicePaymentsQuery($invoice)->sum('amount'), 2);
         $grandTotal = round((float) ($invoice->grand_total ?? 0), 2);
-        $pendingAmount = round(max(0, $grandTotal - $paidAmount), 2);
+        $tdsAmount = Schema::hasColumn('invoices', 'tds_amount')
+            ? round((float) ($invoice->tds_amount ?? 0), 2)
+            : 0.0;
+        $advanceAppliedAmount = Schema::hasColumn('invoices', 'advance_applied_amount')
+            ? round((float) ($invoice->advance_applied_amount ?? 0), 2)
+            : 0.0;
+        $pendingAmount = round(max(0, $grandTotal - $paidAmount - $tdsAmount - $advanceAppliedAmount), 2);
+        $settledAmount = round($paidAmount + $advanceAppliedAmount, 2);
 
         $invoice->paid_amount = $paidAmount;
         $invoice->pending_amount = $pendingAmount;
-        $invoice->payment_status = $this->resolveInvoicePaymentStatus($paidAmount, $pendingAmount);
+        $invoice->payment_status = $this->resolveInvoicePaymentStatus($settledAmount, $pendingAmount);
         $invoice->save();
     }
 
@@ -155,5 +183,14 @@ trait InvoicePaymentSupport
             ->where('ledger_type', $ledgerType)
             ->orderBy('id')
             ->value('id');
+    }
+
+    protected function syncInvoicePaymentJournals(Invoice $invoice): void
+    {
+        $invoice->loadMissing('payments.paymentAccount');
+
+        foreach ($this->invoicePaymentsQuery($invoice)->with(['invoice', 'paymentAccount', 'branch'])->get() as $payment) {
+            app(AccountingPostingService::class)->postInvoicePayment($payment);
+        }
     }
 }

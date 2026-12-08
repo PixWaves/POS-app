@@ -16,7 +16,7 @@
       <div class="d-flex justify-content-between align-items-center flex-wrap gap-3">
         <div>
           <h4 class="mb-1">Payment Entries</h4>
-          <p class="text-muted mb-0">Dealer payment history and pending dues.</p>
+          <p class="text-muted mb-0">Customer, dealer, and reseller payment history with pending dues.</p>
         </div>
 
         @if ($canManagePayments)
@@ -47,7 +47,7 @@
     <div class="col-md-4">
       <div class="card">
         <div class="card-body">
-          <div class="text-muted">Pending Dealer Invoices</div>
+          <div class="text-muted">Pending Invoices</div>
           <h3 class="mb-0">{{ number_format((int) ($pendingInvoiceCount ?? 0)) }}</h3>
         </div>
       </div>
@@ -72,9 +72,9 @@
             @endif
 
             <div class="col-md-3">
-              <label class="form-label">Dealer</label>
+              <label class="form-label">Dealer / Reseller Filter</label>
               <select name="dealer_id" class="form-select">
-                <option value="">All Dealers</option>
+                <option value="">All Parties</option>
                 @foreach ($dealers as $dealer)
                   <option value="{{ $dealer->id }}" @selected((string) request('dealer_id') === (string) $dealer->id)>
                     {{ $dealer->dealer_code }} - {{ $dealer->business_name }}
@@ -106,7 +106,7 @@
             <div class="col-md-3">
               <label class="form-label">Search</label>
               <input type="text" name="search" class="form-control"
-                value="{{ request('search') }}" placeholder="Invoice no / dealer / reference">
+                value="{{ request('search') }}" placeholder="Invoice no / customer / dealer / reference">
             </div>
 
             <div class="col-md-2 d-flex align-items-end gap-2">
@@ -129,7 +129,7 @@
               <tr>
                 <th>Date</th>
                 <th>Invoice</th>
-                <th>Dealer</th>
+                <th>Customer / Dealer</th>
                 <th>Branch</th>
                 <th>Mode</th>
                 <th class="text-end">Amount</th>
@@ -142,18 +142,22 @@
                 <tr>
                   <td>{{ optional($payment->payment_date)->format('d-m-Y') }}</td>
                   <td>{{ $payment->invoice?->document_no ?: '-' }}</td>
-                  <td>{{ $payment->dealer?->business_name ?: '-' }}</td>
+                  <td>{{ $payment->dealer?->business_name ?: ($payment->invoice?->customer_name ?: '-') }}</td>
                   <td>{{ $payment->branch?->name ?: '-' }}</td>
                   <td>{{ strtoupper($payment->payment_mode ?: '-') }}</td>
                   <td class="text-end">{{ $money($payment->amount) }}</td>
                   <td>{{ $payment->reference_number ?: '-' }}</td>
                   <td class="text-end">
                     <div class="d-inline-flex gap-1">
-                      <a href="{{ route($rolePrefix . '.invoice-payments.show', $routeParams + ['invoice_payment' => $payment->id]) }}"
-                        class="btn btn-sm btn-label-info"><i class="icon-base ti tabler-eye me-1"></i>View</a>
-                      @if ($canManagePayments)
+                      @if (\Illuminate\Support\Facades\Route::has($rolePrefix . '.invoice-payments.show'))
+                        <a href="{{ route($rolePrefix . '.invoice-payments.show', $routeParams + ['invoice_payment' => $payment->id]) }}"
+                          class="btn btn-sm btn-label-info"><i class="icon-base ti tabler-eye me-1"></i>View</a>
+                      @endif
+                      @if ($canManagePayments && \Illuminate\Support\Facades\Route::has($rolePrefix . '.invoice-payments.edit'))
                         <a href="{{ route($rolePrefix . '.invoice-payments.edit', $routeParams + ['invoice_payment' => $payment->id]) }}"
                           class="btn btn-sm btn-primary"><i class="icon-base ti tabler-edit me-1"></i>Edit</a>
+                      @endif
+                      @if ($canManagePayments && \Illuminate\Support\Facades\Route::has($rolePrefix . '.invoice-payments.destroy'))
                         <form method="POST"
                           action="{{ route($rolePrefix . '.invoice-payments.destroy', $routeParams + ['invoice_payment' => $payment->id]) }}"
                           onsubmit="return confirm('Delete this payment entry?')">
@@ -192,7 +196,8 @@
               <tr>
                 <th>Invoice</th>
                 <th>Date</th>
-                <th>Dealer</th>
+                <th>Due Date</th>
+                <th>Customer / Dealer</th>
                 <th>Branch</th>
                 <th class="text-end">Grand Total</th>
                 <th class="text-end">Paid</th>
@@ -204,7 +209,8 @@
                 <tr>
                   <td>{{ $invoice->document_no }}</td>
                   <td>{{ optional($invoice->document_date)->format('d-m-Y') }}</td>
-                  <td>{{ $invoice->dealer?->business_name ?: '-' }}</td>
+                  <td class="{{ $invoice->due_date?->isBefore(today()) ? 'text-danger fw-semibold' : '' }}">{{ $invoice->due_date?->format('d-m-Y') ?: '-' }}</td>
+                  <td>{{ $invoice->dealer?->business_name ?: ($invoice->customer_name ?: '-') }}</td>
                   <td>{{ $invoice->branch?->name ?: '-' }}</td>
                   <td class="text-end">{{ $money($invoice->grand_total) }}</td>
                   <td class="text-end text-success">{{ $money($invoice->paid_amount) }}</td>
@@ -212,7 +218,7 @@
                 </tr>
               @empty
                 <tr>
-                  <td colspan="7" class="text-center py-5 text-muted">No pending dealer invoices found.</td>
+                  <td colspan="8" class="text-center py-5 text-muted">No pending invoices found.</td>
                 </tr>
               @endforelse
             </tbody>

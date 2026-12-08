@@ -21,7 +21,7 @@
           </div>
         @endif
 
-        <form method="POST" action="{{ route('admin.branches.update', $branch->id) }}">
+        <form method="POST" action="{{ route('admin.branches.update', $branch->id) }}" enctype="multipart/form-data">
           @csrf
           @method('PUT')
 
@@ -36,6 +36,41 @@
               <label class="form-label">Branch Code</label>
               <input type="text" name="code" value="{{ old('code', $branch->code) }}"
                 class="form-control text-uppercase">
+            </div>
+
+            <div class="col-md-4">
+              <label class="form-label">Invoice Prefix</label>
+              <input type="text" name="invoice_prefix" value="{{ old('invoice_prefix', $branch->invoice_prefix) }}"
+                class="form-control text-uppercase">
+            </div>
+
+            <div class="col-md-4">
+              <label class="form-label">Invoice Start Number</label>
+              <input type="number" min="1" name="invoice_start_number"
+                value="{{ old('invoice_start_number', $branch->invoice_start_number ?: 1) }}" class="form-control">
+            </div>
+
+            <div class="col-md-4">
+              <label class="form-label">Proforma Prefix</label>
+              <input type="text" name="proforma_prefix" value="{{ old('proforma_prefix', $branch->proforma_prefix) }}"
+                class="form-control text-uppercase" placeholder="NGP-CH">
+            </div>
+
+            <div class="col-md-4">
+              <label class="form-label">Proforma Start Number</label>
+              <input type="number" min="1" name="proforma_start_number"
+                value="{{ old('proforma_start_number', $branch->proforma_start_number ?: 1) }}" class="form-control">
+            </div>
+
+            <div class="col-md-4">
+              <label class="form-label">Branch Logo</label>
+              <input type="file" name="logo" class="form-control" accept=".jpg,.jpeg,.png,.webp">
+              @if ($branch->logo_path)
+                <div class="form-check mt-2">
+                  <input class="form-check-input" type="checkbox" name="remove_logo" value="1" id="remove_logo">
+                  <label class="form-check-label" for="remove_logo">Remove current logo</label>
+                </div>
+              @endif
             </div>
 
             <div class="col-md-4">
@@ -95,6 +130,11 @@
             <div class="col-12">
               <label class="form-label">Address</label>
               <textarea name="address" rows="4" class="form-control">{{ old('address', $branch->address) }}</textarea>
+            </div>
+
+            <div class="col-12">
+              <label class="form-label">Invoice Footer</label>
+              <textarea name="invoice_footer" rows="3" class="form-control">{{ old('invoice_footer', $branch->invoice_footer) }}</textarea>
             </div>
           </div>
 

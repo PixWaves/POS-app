@@ -34,6 +34,23 @@ class StockTransferController extends Controller
         return (int) auth()->user()->business_id;
     }
 
+    protected function resolveTransfer(
+        StockTransfer|Branch|string|int $transfer,
+        StockTransfer|string|int|null $nestedTransfer = null
+    ): StockTransfer {
+        if ($transfer instanceof StockTransfer) {
+            return $transfer;
+        }
+
+        if ($nestedTransfer instanceof StockTransfer) {
+            return $nestedTransfer;
+        }
+
+        $id = $nestedTransfer ?: $transfer;
+
+        return StockTransfer::query()->findOrFail((int) $id);
+    }
+
     protected function activeBranchId(): ?int
     {
         if (request()->route('branch')) {
@@ -41,11 +58,7 @@ class StockTransferController extends Controller
             return is_object($branch) ? (int) $branch->id : (int) $branch;
         }
 
-        if (session()->has('active_branch_id')) {
-            return (int) session('active_branch_id');
-        }
-
-        return auth()->user()->default_branch_id;
+        return auth()->user()?->preferredBranchId(session()->has('active_branch_id') ? (int) session('active_branch_id') : null);
     }
 
     protected function isRestrictedBranchRole(): bool
@@ -79,12 +92,12 @@ class StockTransferController extends Controller
             ->when($branchId, fn ($query) => $query->where('branch_id', $branchId))
             ->where('status', 1)
             ->orderBy('name')
-            ->get(['id', 'name', 'sku', 'model_no', 'purchase_price', 'current_stock'])
+            ->get(['id', 'name', 'item_code', 'model_no', 'purchase_price', 'current_stock'])
             ->map(function ($product) {
                 return [
                     'id' => (int) $product->id,
                     'name' => (string) $product->name,
-                    'sku' => (string) ($product->sku ?? ''),
+                    'item_code' => (string) ($product->item_code ?? ''),
                     'model_no' => (string) ($product->model_no ?? ''),
                     'purchase_price' => (float) ($product->purchase_price ?? 0),
                     'current_stock' => (int) ($product->current_stock ?? 0),
@@ -277,8 +290,9 @@ class StockTransferController extends Controller
             ->with('success', 'Stock transferred successfully.');
     }
 
-    public function show(StockTransfer $transfer): View
+    public function show(StockTransfer|Branch|string|int $transfer, StockTransfer|string|int|null $nestedTransfer = null): View
     {
+        $transfer = $this->resolveTransfer($transfer, $nestedTransfer);
         abort_if((int) $transfer->business_id !== $this->businessId(), 403);
 
         if ($this->isRestrictedBranchRole()) {

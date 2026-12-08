@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\Branch;
 use Closure;
 use Illuminate\Http\Request;
 
@@ -16,14 +17,16 @@ class EnsureBranchAccess
             abort(403, 'Unauthorized branch access.');
         }
 
-        $branchId = is_object($branch) ? $branch->id : (int) $branch;
-        $branchBusinessId = is_object($branch) ? $branch->business_id : null;
+        $branchId = is_object($branch) ? (int) $branch->id : (int) $branch;
+        $branchBusinessId = is_object($branch)
+            ? (int) $branch->business_id
+            : (int) Branch::whereKey($branchId)->value('business_id');
 
         if ($user->hasRole('Super Admin')) {
             return $next($request);
         }
 
-        if ($branchBusinessId && (int) $user->business_id !== (int) $branchBusinessId) {
+        if (! $branchBusinessId || (int) $user->business_id !== $branchBusinessId) {
             abort(403, 'Business mismatch.');
         }
 

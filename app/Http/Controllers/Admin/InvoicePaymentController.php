@@ -7,6 +7,8 @@ use App\Models\Branch;
 use App\Models\Dealer;
 use App\Models\Invoice;
 use App\Models\InvoicePayment;
+use App\Services\AccountingPostingService;
+use App\Services\InvoiceVoucherService;
 use App\Support\InvoicePaymentSupport;
 use App\Support\RoleBranchSupport;
 use Illuminate\Http\RedirectResponse;
@@ -17,12 +19,34 @@ use Illuminate\View\View;
 
 class InvoicePaymentController extends Controller
 {
-    use RoleBranchSupport;
     use InvoicePaymentSupport;
+    use RoleBranchSupport;
+
+    public function __construct(
+        protected AccountingPostingService $accountingPostingService,
+        protected InvoiceVoucherService $invoiceVoucherService,
+    ) {}
 
     protected function businessId(): int
     {
         return (int) auth()->user()->business_id;
+    }
+
+    protected function resolveInvoicePayment(
+        InvoicePayment|Branch|string|int $invoicePayment,
+        InvoicePayment|string|int|null $nestedInvoicePayment = null
+    ): InvoicePayment {
+        if ($invoicePayment instanceof InvoicePayment) {
+            return $invoicePayment;
+        }
+
+        if ($nestedInvoicePayment instanceof InvoicePayment) {
+            return $nestedInvoicePayment;
+        }
+
+        $id = $nestedInvoicePayment ?: $invoicePayment;
+
+        return InvoicePayment::query()->findOrFail((int) $id);
     }
 
     public function index(Request $request): View
@@ -71,12 +95,13 @@ class InvoicePaymentController extends Controller
     {
         abort_unless($this->canManagePayments(), 403);
 
-        $selectedDealerId = (int) old('dealer_id', $request->input('dealer_id', 0));
         $selectedInvoiceId = (int) old('invoice_id', $request->input('invoice_id', 0));
-        $selectedBranchId = $this->resolvedBranchId($request);
-        $outstandingInvoices = $selectedDealerId
-            ? $this->outstandingInvoicesForDealer($selectedDealerId, $request)->get()
-            : collect();
+        $selectedBranchId = $this->branchRestrictedRole()
+            ? $this->resolvedBranchId($request)
+            : ($request->filled('branch_id') ? $this->resolvedBranchId($request) : null);
+        $outstandingInvoices = $this->outstandingInvoices($request, $selectedInvoiceId ?: null)->get();
+        $selectedInvoice = $outstandingInvoices->firstWhere('id', $selectedInvoiceId);
+        $selectedDealerId = (int) old('dealer_id', $selectedInvoice?->dealer_id ?? 0);
 
         return view('admin.invoice-payments.create', [
             'payment' => new InvoicePayment([
@@ -102,21 +127,20 @@ class InvoicePaymentController extends Controller
         abort_unless($this->canManagePayments(), 403);
 
         $validated = $this->validatePayment($request);
-        $branchId = $this->resolvedBranchId($request, (int) ($validated['branch_id'] ?? 0));
-        $dealer = $this->resolveDealer((int) $validated['dealer_id'], $request);
         $invoice = $this->resolveInvoice((int) $validated['invoice_id'], $request);
+        $branchId = (int) $invoice->branch_id;
         $amount = round((float) $validated['amount'], 2);
 
-        $this->assertInvoiceDealerPair($invoice, $dealer);
-        $this->assertCollectibleAmount($invoice, $amount);
+        DB::transaction(function () use ($validated, $branchId, $invoice, $amount) {
+            $invoice = Invoice::query()->whereKey($invoice->id)->lockForUpdate()->firstOrFail();
+            $this->assertCollectibleAmount($invoice, $amount);
 
-        DB::transaction(function () use ($validated, $branchId, $dealer, $invoice, $amount) {
-            InvoicePayment::create([
+            $payment = InvoicePayment::create([
                 'business_id' => $this->businessId(),
-                'branch_id' => $branchId ?: $invoice->branch_id,
+                'branch_id' => $branchId,
                 'invoice_id' => $invoice->id,
                 'customer_id' => $invoice->customer_id,
-                'dealer_id' => $dealer->id,
+                'dealer_id' => $invoice->dealer_id,
                 'payment_date' => $validated['payment_date'],
                 'amount' => $amount,
                 'payment_mode' => strtoupper((string) $validated['payment_mode']),
@@ -131,15 +155,18 @@ class InvoicePaymentController extends Controller
             ]);
 
             $this->recalculateInvoiceCollections($invoice->fresh());
+            $this->accountingPostingService->postInvoicePayment($payment->fresh(['invoice', 'paymentAccount', 'branch']));
+            $this->invoiceVoucherService->syncInvoiceVoucher($invoice->fresh(['items', 'dealer']));
         });
 
         return redirect()
-            ->route($this->rolePrefix() . '.invoice-payments.index', $this->routeParams($request, $branchId))
+            ->route($this->rolePrefix().'.invoice-payments.index', $this->routeParams($request, $branchId))
             ->with('success', 'Payment entry recorded successfully.');
     }
 
-    public function show(Request $request, InvoicePayment $invoicePayment): View
+    public function show(Request $request, InvoicePayment|Branch|string|int $invoicePayment, InvoicePayment|string|int|null $nestedInvoicePayment = null): View
     {
+        $invoicePayment = $this->resolveInvoicePayment($invoicePayment, $nestedInvoicePayment);
         $this->authorizePayment($invoicePayment, $request);
         $invoicePayment->load(['invoice', 'dealer', 'customer', 'branch', 'creator']);
 
@@ -151,8 +178,9 @@ class InvoicePaymentController extends Controller
         ]);
     }
 
-    public function edit(Request $request, InvoicePayment $invoicePayment): View
+    public function edit(Request $request, InvoicePayment|Branch|string|int $invoicePayment, InvoicePayment|string|int|null $nestedInvoicePayment = null): View
     {
+        $invoicePayment = $this->resolveInvoicePayment($invoicePayment, $nestedInvoicePayment);
         abort_unless($this->canManagePayments(), 403);
         $this->authorizePayment($invoicePayment, $request);
 
@@ -163,7 +191,7 @@ class InvoicePaymentController extends Controller
             'payment' => $invoicePayment,
             'dealers' => $this->visibleDealers($request),
             'branches' => $this->visibleBranches($request),
-            'outstandingInvoices' => $this->outstandingInvoicesForDealer($selectedDealerId, $request, $selectedInvoiceId)
+            'outstandingInvoices' => $this->outstandingInvoices($request, $selectedInvoiceId)
                 ->orderByDesc('document_date')
                 ->get(),
             'selectedDealerId' => $selectedDealerId,
@@ -174,27 +202,28 @@ class InvoicePaymentController extends Controller
         ]);
     }
 
-    public function update(Request $request, InvoicePayment $invoicePayment): RedirectResponse
+    public function update(Request $request, InvoicePayment|Branch|string|int $invoicePayment, InvoicePayment|string|int|null $nestedInvoicePayment = null): RedirectResponse
     {
+        $invoicePayment = $this->resolveInvoicePayment($invoicePayment, $nestedInvoicePayment);
         abort_unless($this->canManagePayments(), 403);
         $this->authorizePayment($invoicePayment, $request);
 
         $validated = $this->validatePayment($request);
         $oldInvoice = $invoicePayment->invoice()->firstOrFail();
-        $branchId = $this->resolvedBranchId($request, (int) ($validated['branch_id'] ?? $invoicePayment->branch_id));
-        $dealer = $this->resolveDealer((int) $validated['dealer_id'], $request);
         $invoice = $this->resolveInvoice((int) $validated['invoice_id'], $request);
+        $branchId = (int) $invoice->branch_id;
         $amount = round((float) $validated['amount'], 2);
 
-        $this->assertInvoiceDealerPair($invoice, $dealer);
-        $this->assertCollectibleAmount($invoice, $amount, $invoicePayment);
+        DB::transaction(function () use ($validated, $branchId, $invoice, $invoicePayment, $oldInvoice, $amount) {
+            $invoice = Invoice::query()->whereKey($invoice->id)->lockForUpdate()->firstOrFail();
+            $invoicePayment = InvoicePayment::query()->whereKey($invoicePayment->id)->lockForUpdate()->firstOrFail();
+            $this->assertCollectibleAmount($invoice, $amount, $invoicePayment);
 
-        DB::transaction(function () use ($validated, $branchId, $dealer, $invoice, $invoicePayment, $oldInvoice, $amount) {
             $invoicePayment->update([
                 'branch_id' => $branchId ?: $invoice->branch_id,
                 'invoice_id' => $invoice->id,
                 'customer_id' => $invoice->customer_id,
-                'dealer_id' => $dealer->id,
+                'dealer_id' => $invoice->dealer_id,
                 'payment_date' => $validated['payment_date'],
                 'amount' => $amount,
                 'payment_mode' => strtoupper((string) $validated['payment_mode']),
@@ -206,20 +235,25 @@ class InvoicePaymentController extends Controller
                 'notes' => $validated['notes'] ?? null,
             ]);
 
+            $this->accountingPostingService->postInvoicePayment($invoicePayment->fresh(['invoice', 'paymentAccount', 'branch']));
             $this->recalculateInvoiceCollections($oldInvoice->fresh());
 
             if ((int) $oldInvoice->id !== (int) $invoice->id) {
+                $this->invoiceVoucherService->syncInvoiceVoucher($oldInvoice->fresh(['items', 'dealer']));
                 $this->recalculateInvoiceCollections($invoice->fresh());
             }
+
+            $this->invoiceVoucherService->syncInvoiceVoucher($invoice->fresh(['items', 'dealer']));
         });
 
         return redirect()
-            ->route($this->rolePrefix() . '.invoice-payments.index', $this->routeParams($request, $branchId))
+            ->route($this->rolePrefix().'.invoice-payments.index', $this->routeParams($request, $branchId))
             ->with('success', 'Payment entry updated successfully.');
     }
 
-    public function destroy(Request $request, InvoicePayment $invoicePayment): RedirectResponse
+    public function destroy(Request $request, InvoicePayment|Branch|string|int $invoicePayment, InvoicePayment|string|int|null $nestedInvoicePayment = null): RedirectResponse
     {
+        $invoicePayment = $this->resolveInvoicePayment($invoicePayment, $nestedInvoicePayment);
         abort_unless($this->canManagePayments(), 403);
         $this->authorizePayment($invoicePayment, $request);
 
@@ -227,28 +261,27 @@ class InvoicePaymentController extends Controller
         $branchId = $invoicePayment->branch_id;
 
         DB::transaction(function () use ($invoicePayment, $invoice) {
+            $this->accountingPostingService->deleteInvoicePayment($invoicePayment);
             $invoicePayment->delete();
 
             if ($invoice) {
                 $this->recalculateInvoiceCollections($invoice->fresh());
+                $this->invoiceVoucherService->syncInvoiceVoucher($invoice->fresh(['items', 'dealer']));
             }
         });
 
         return redirect()
-            ->route($this->rolePrefix() . '.invoice-payments.index', $this->routeParams($request, $branchId))
+            ->route($this->rolePrefix().'.invoice-payments.index', $this->routeParams($request, $branchId))
             ->with('success', 'Payment entry deleted successfully.');
     }
 
     public function dealerInvoicesJson(Request $request)
     {
         $dealerId = (int) $request->input('dealer_id');
-        if ($dealerId <= 0) {
-            return response()->json([]);
-        }
+        $includeInvoiceId = (int) $request->input('include_invoice_id');
 
-        $dealer = $this->resolveDealer($dealerId, $request);
-
-        $invoices = $this->outstandingInvoicesForDealer($dealer->id, $request)
+        $invoices = $this->outstandingInvoices($request, $includeInvoiceId ?: null)
+            ->when($dealerId > 0, fn ($query) => $query->where('dealer_id', $dealerId))
             ->orderByDesc('document_date')
             ->get()
             ->map(function (Invoice $invoice) {
@@ -260,6 +293,9 @@ class InvoicePaymentController extends Controller
                     'paid_amount' => round((float) ($invoice->paid_amount ?? 0), 2),
                     'pending_amount' => round((float) ($invoice->pending_amount ?? 0), 2),
                     'branch_name' => $invoice->branch?->name ?: '-',
+                    'customer_name' => $invoice->dealer?->business_name ?: $invoice->customer_name,
+                    'party_type' => $invoice->dealer?->party_type ?: 'customer',
+                    'dealer_id' => $invoice->dealer_id ? (int) $invoice->dealer_id : null,
                 ];
             })
             ->values();
@@ -271,7 +307,7 @@ class InvoicePaymentController extends Controller
     {
         return $request->validate([
             'branch_id' => ['nullable', 'integer'],
-            'dealer_id' => ['required', 'integer', Rule::exists('dealers', 'id')],
+            'dealer_id' => ['nullable', 'integer', Rule::exists('dealers', 'id')->where('business_id', $this->businessId())],
             'invoice_id' => ['required', 'integer', Rule::exists('invoices', 'id')],
             'payment_date' => ['required', 'date'],
             'amount' => ['required', 'numeric', 'min:0.01'],
@@ -295,15 +331,8 @@ class InvoicePaymentController extends Controller
     {
         $query = Dealer::query()
             ->where('business_id', $this->businessId())
+            ->where('party_type', 'dealer')
             ->whereKey($dealerId);
-
-        $activeBranchId = $this->activeBranchId($request);
-        if ($this->branchRestrictedRole() && $activeBranchId) {
-            $query->where(function ($nested) use ($activeBranchId) {
-                $nested->where('branch_id', $activeBranchId)
-                    ->orWhereNull('branch_id');
-            });
-        }
 
         return $query->firstOrFail();
     }
@@ -323,13 +352,6 @@ class InvoicePaymentController extends Controller
         return $query->firstOrFail();
     }
 
-    protected function assertInvoiceDealerPair(Invoice $invoice, Dealer $dealer): void
-    {
-        if ((int) ($invoice->dealer_id ?? 0) !== (int) $dealer->id) {
-            throw new \RuntimeException('Selected invoice does not belong to this dealer.');
-        }
-    }
-
     protected function assertCollectibleAmount(Invoice $invoice, float $amount, ?InvoicePayment $existingPayment = null): void
     {
         $allowedPending = round((float) ($invoice->pending_amount ?? 0), 2);
@@ -347,16 +369,11 @@ class InvoicePaymentController extends Controller
     {
         $query = Dealer::query()
             ->where('business_id', $this->businessId())
+            ->whereIn('party_type', ['dealer', 'reseller'])
             ->where('status', true)
             ->orderBy('business_name');
 
         $activeBranchId = $this->activeBranchId($request);
-        if ($this->branchRestrictedRole() && $activeBranchId) {
-            $query->where(function ($nested) use ($activeBranchId) {
-                $nested->where('branch_id', $activeBranchId)
-                    ->orWhereNull('branch_id');
-            });
-        }
 
         return $query->get();
     }
@@ -393,7 +410,7 @@ class InvoicePaymentController extends Controller
             ? (int) $request->branch_id
             : $fallbackBranchId;
 
-        if (!$branchId) {
+        if (! $branchId) {
             return Branch::query()
                 ->where('business_id', $this->businessId())
                 ->where('status', true)
@@ -413,7 +430,6 @@ class InvoicePaymentController extends Controller
         $query = Invoice::query()
             ->with(['dealer', 'branch'])
             ->where('business_id', $this->businessId())
-            ->whereNotNull('dealer_id')
             ->where('pending_amount', '>', 0);
 
         $activeBranchId = $this->activeBranchId($request);
@@ -438,12 +454,11 @@ class InvoicePaymentController extends Controller
         return $query;
     }
 
-    protected function outstandingInvoicesForDealer(int $dealerId, Request $request, ?int $includeInvoiceId = null)
+    protected function outstandingInvoices(Request $request, ?int $includeInvoiceId = null)
     {
         $query = Invoice::query()
-            ->with('branch')
+            ->with(['branch', 'dealer', 'customer'])
             ->where('business_id', $this->businessId())
-            ->where('dealer_id', $dealerId)
             ->where(function ($nested) use ($includeInvoiceId) {
                 $nested->where('pending_amount', '>', 0);
 
@@ -504,6 +519,6 @@ class InvoicePaymentController extends Controller
 
     protected function canManagePayments(): bool
     {
-        return in_array($this->rolePrefix(), ['admin', 'billing', 'store-manager', 'sales', 'auditor'], true);
+        return in_array($this->rolePrefix(), ['admin', 'billing', 'crm', 'store-manager', 'sales', 'auditor'], true);
     }
 }

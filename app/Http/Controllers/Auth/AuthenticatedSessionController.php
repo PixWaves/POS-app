@@ -54,6 +54,21 @@ class AuthenticatedSessionController extends Controller
             $user->markEmailAsVerified();
         }
 
+        $request->session()->put('previous_login_at', $user->last_login_at);
+        $request->session()->put('current_login_at', now());
+
+        if (method_exists($user, 'preferredBranchId')) {
+            $activeBranchId = $user->preferredBranchId();
+
+            if ($activeBranchId) {
+                $request->session()->put('active_branch_id', $activeBranchId);
+            }
+        }
+
+        $user->forceFill([
+            'last_login_at' => now(),
+        ])->save();
+
         return redirect()->route('home');
     }
 

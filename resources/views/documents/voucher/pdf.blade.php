@@ -92,6 +92,7 @@
   @php
     $business = $voucher->business;
     $branch = $voucher->branch;
+    $currencySymbol = $business?->currency_symbol ?: html_entity_decode('&#8377;', ENT_QUOTES, 'UTF-8');
 
     $businessName = $business?->name ?: 'Business';
     $businessAddress = collect([
@@ -152,7 +153,7 @@
       </td>
       <td>
         <div><strong>Branch:</strong> {{ $branch?->name ?: 'Unassigned' }}</div>
-        <div><strong>Party Name:</strong> {{ $voucher->party_name ?: '-' }}</div>
+        <div><strong>Party / Vendor Name:</strong> {{ $voucher->display_party_name }}</div>
         <div><strong>Receiver GSTIN:</strong> {{ $voucher->receiver_gstin ?: '-' }}</div>
       </td>
     </tr>
@@ -168,10 +169,10 @@
     </tr>
     <tr>
       <td>{{ $voucher->narration ?: 'Voucher payment entry.' }}</td>
-      <td class="right">Rs. {{ number_format((float) $voucher->effective_taxable_amount, 2) }}</td>
+      <td class="right">{{ $currencySymbol }} {{ number_format((float) $voucher->effective_taxable_amount, 2) }}</td>
       <td class="right">{{ number_format((float) $voucher->effective_gst_percent, 2) }}</td>
-      <td class="right">Rs. {{ number_format((float) $voucher->effective_gst_amount, 2) }}</td>
-      <td class="amount-box">Rs. {{ number_format((float) $voucher->amount, 2) }}</td>
+      <td class="right">{{ $currencySymbol }} {{ number_format((float) $voucher->effective_gst_amount, 2) }}</td>
+      <td class="amount-box">{{ $currencySymbol }} {{ number_format((float) $voucher->amount, 2) }}</td>
     </tr>
     <tr>
       <td colspan="5"><strong>Amount in Words:</strong> {{ $voucher->amount_in_words ?: '-' }}</td>

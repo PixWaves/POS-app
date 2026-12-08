@@ -39,6 +39,7 @@ class UpdateBusinessProfileRequest extends FormRequest
             'invoice_prefix' => ['nullable', 'string', 'max:30'],
             'invoice_start_number' => ['nullable', 'integer', 'min:1'],
             'invoice_due_days' => ['nullable', 'integer', 'min:0'],
+            'invoice_print_type' => ['required', 'in:a4,thermal_58,thermal_80'],
             'invoice_footer' => ['nullable', 'string'],
             'invoice_terms' => ['nullable', 'string'],
 
@@ -59,8 +60,20 @@ class UpdateBusinessProfileRequest extends FormRequest
             'whatsapp_template_name' => ['nullable', 'string', 'max:120'],
             'whatsapp_template_language' => ['nullable', 'string', 'max:20'],
             'whatsapp_invoice_template' => ['nullable', 'string'],
+            'eway_enabled' => ['nullable', 'boolean'],
+            'eway_base_url' => ['nullable', 'url', 'max:500'],
+            'eway_generate_path' => ['nullable', 'string', 'max:255'],
+            'eway_api_key' => ['nullable', 'string', 'max:5000'],
+            'eway_client_id' => ['nullable', 'string', 'max:5000'],
+            'eway_client_secret' => ['nullable', 'string', 'max:5000'],
+            'eway_auth_token' => ['nullable', 'string', 'max:10000'],
+            'eway_gstin' => ['nullable', 'regex:/^[0-9A-Z]{15}$/'],
+            'eway_state_code' => ['nullable', 'digits:2'],
+            'eway_pincode' => ['nullable', 'digits:6'],
+            'eway_timeout' => ['nullable', 'integer', 'between:5,120'],
 
             'logo' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
+            'warranty_letter' => ['nullable', 'file', 'mimes:pdf', 'mimetypes:application/pdf', 'max:10240'],
         ];
     }
 }

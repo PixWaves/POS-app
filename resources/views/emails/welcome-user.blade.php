@@ -118,14 +118,17 @@
 </head>
 
 <body>
+  @php
+    $business = $user->business ?? null;
+    $logoUrl = $business?->logo ? asset('storage/' . $business->logo) : asset('assets/img/nextgen_pro.png');
+    $brandName = $business?->name ?: config('app.name');
+  @endphp
   <div class="email-wrapper">
 
     <!-- Colorful Header with Logo -->
     <div class="header">
-      @if (file_exists($logoPath ?? public_path('assets/img/nextgen_pro.png')))
-        <img src="https://nextgen.pixiecrm.in/assets/img/nextgen_pro.png" alt="NextGen Pro Logo" class="logo">
-      @endif
-      <h1>{{ config('app.name') }}</h1>
+      <img src="{{ $logoUrl }}" alt="{{ $brandName }} Logo" class="logo">
+      <h1>{{ $brandName }}</h1>
     </div>
 
     <!-- Main Content -->
@@ -174,7 +177,7 @@
     <!-- Footer -->
     <div class="footer">
       <p>Thank you for joining us!<br>
-        <strong>{{ config('app.name') }} Team</strong>
+        <strong>{{ $brandName }} Team</strong>
       </p>
       <p style="margin-top: 15px; font-size: 12px; color: #999;">
         This is an automated email. Please do not reply to this address.

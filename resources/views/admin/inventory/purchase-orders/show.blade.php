@@ -4,7 +4,8 @@
 
 @section('content')
   @php
-    $money = fn ($value) => 'Rs. ' . number_format((float) $value, 2);
+    $currencySymbol = auth()->user()->business?->currency_symbol ?: html_entity_decode('&#8377;', ENT_QUOTES, 'UTF-8');
+    $money = fn ($value) => $currencySymbol . ' ' . number_format((float) $value, 2);
   @endphp
 
   <div class="row g-4">
@@ -76,7 +77,7 @@
             <thead class="table-light">
               <tr>
                 <th>Product</th>
-                <th>SKU</th>
+                <th>Item Code</th>
                 <th>Model</th>
                 <th class="text-end">Qty</th>
                 <th class="text-end">Unit Cost</th>
@@ -87,7 +88,7 @@
               @forelse ($purchaseOrder->items as $item)
                 <tr>
                   <td>{{ $item->product_name_snapshot }}</td>
-                  <td>{{ optional($item->product)->sku ?: '-' }}</td>
+                  <td>{{ optional($item->product)->item_code ?: '-' }}</td>
                   <td>{{ $item->model_no_snapshot ?: '-' }}</td>
                   <td class="text-end">{{ number_format((float) $item->qty, 0) }}</td>
                   <td class="text-end">{{ number_format((float) $item->unit_cost, 2) }}</td>

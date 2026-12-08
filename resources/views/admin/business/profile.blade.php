@@ -3,6 +3,9 @@
 @section('title', 'Business Profile')
 
 @section('content')
+  @php
+    $currencySymbol = $business->currency_symbol ?: html_entity_decode('&#8377;', ENT_QUOTES, 'UTF-8');
+  @endphp
   <div class="container-xxl flex-grow-1 container-p-y">
     <div class="row g-4">
       <div class="col-12">
@@ -257,7 +260,16 @@
                     value="{{ old('invoice_due_days', $business->invoice_due_days ?? 0) }}">
                 </div>
 
-                <div class="col-md-3 d-flex align-items-end">
+                <div class="col-md-3">
+                  <label class="form-label">Invoice Print Type</label>
+                  <select name="invoice_print_type" class="form-select">
+                    <option value="a4" @selected(old('invoice_print_type', $business->invoice_print_type ?? 'a4') === 'a4')>A4</option>
+                    <option value="thermal_58" @selected(old('invoice_print_type', $business->invoice_print_type) === 'thermal_58')>Thermal 58mm</option>
+                    <option value="thermal_80" @selected(old('invoice_print_type', $business->invoice_print_type) === 'thermal_80')>Thermal 80mm</option>
+                  </select>
+                </div>
+
+                <div class="col-md-6 d-flex align-items-end">
                   <div class="form-check me-4">
                     <input class="form-check-input" type="checkbox" name="show_logo_on_invoice" value="1"
                       {{ old('show_logo_on_invoice', $business->show_logo_on_invoice) ? 'checked' : '' }}>
@@ -285,6 +297,20 @@
                 <div class="col-md-6">
                   <label class="form-label">Invoice Terms</label>
                   <textarea name="invoice_terms" rows="4" class="form-control">{{ old('invoice_terms', $business->invoice_terms) }}</textarea>
+                </div>
+
+                <div class="col-md-6">
+                  <label class="form-label">Master Warranty Letter PDF</label>
+                  <input type="file" name="warranty_letter" accept="application/pdf"
+                    class="form-control @error('warranty_letter') is-invalid @enderror">
+                  @error('warranty_letter')
+                    <div class="invalid-feedback">{{ $message }}</div>
+                  @enderror
+                  <small class="text-muted d-block mt-1">Upload once; selected invoices append this PDF automatically.</small>
+                  @if ($business->warranty_letter_path)
+                    <a class="btn btn-sm btn-label-primary mt-2" target="_blank"
+                      href="{{ asset('storage/' . $business->warranty_letter_path) }}">View current Warranty Letter</a>
+                  @endif
                 </div>
 
                 <div class="col-12 mt-2">
@@ -337,7 +363,65 @@
                 <div class="col-md-6">
                   <label class="form-label">Template Preview / Notes</label>
                   <textarea name="whatsapp_invoice_template" rows="4" class="form-control"
-                    placeholder="Hello @{{1}},&#10;&#10;Your invoice from @{{2}} is ready.&#10;&#10;Invoice No: @{{3}}&#10;Amount: ₹@{{4}}&#10;&#10;Download here:&#10;@{{5}}&#10;&#10;Thank you for your business.">{{ old('whatsapp_invoice_template', $business->whatsapp_invoice_template) }}</textarea>
+                    placeholder="Hello @{{1}},&#10;&#10;Your invoice from @{{2}} is ready.&#10;&#10;Invoice No: @{{3}}&#10;Amount: {{ $currencySymbol }}@{{4}}&#10;&#10;Download here:&#10;@{{5}}&#10;&#10;Thank you for your business.">{{ old('whatsapp_invoice_template', $business->whatsapp_invoice_template) }}</textarea>
+                </div>
+
+                <div class="col-12 mt-2">
+                  <hr>
+                  <h5 class="mb-1">E-Way Bill Integration</h5>
+                  <p class="text-muted mb-3">Credentials are encrypted at rest and are never shown again after saving.</p>
+                </div>
+
+                <div class="col-md-3 d-flex align-items-end">
+                  <div class="form-check form-switch mb-2">
+                    <input class="form-check-input" type="checkbox" name="eway_enabled" value="1"
+                      @checked(old('eway_enabled', $business->eway_enabled))>
+                    <label class="form-check-label">Enable API Integration</label>
+                  </div>
+                </div>
+                <div class="col-md-6">
+                  <label class="form-label">Gateway Base URL</label>
+                  <input type="url" name="eway_base_url" class="form-control"
+                    value="{{ old('eway_base_url', $business->eway_base_url) }}" placeholder="https://authorised-gsp.example">
+                </div>
+                <div class="col-md-3">
+                  <label class="form-label">Generate Path</label>
+                  <input type="text" name="eway_generate_path" class="form-control"
+                    value="{{ old('eway_generate_path', $business->eway_generate_path ?: '/eway-bills') }}">
+                </div>
+
+                @foreach ([
+                  'eway_api_key' => 'API Key',
+                  'eway_client_id' => 'Client ID',
+                  'eway_client_secret' => 'Client Secret',
+                  'eway_auth_token' => 'Auth Token',
+                ] as $field => $label)
+                  <div class="col-md-6">
+                    <label class="form-label">{{ $label }}</label>
+                    <input type="password" name="{{ $field }}" class="form-control" autocomplete="new-password"
+                      placeholder="{{ filled($business->{$field}) ? 'Configured — leave blank to keep current value' : 'Enter credential' }}">
+                  </div>
+                @endforeach
+
+                <div class="col-md-3">
+                  <label class="form-label">GSTIN</label>
+                  <input type="text" name="eway_gstin" maxlength="15" class="form-control text-uppercase"
+                    value="{{ old('eway_gstin', $business->eway_gstin ?: $business->gstin) }}">
+                </div>
+                <div class="col-md-3">
+                  <label class="form-label">State Code</label>
+                  <input type="text" name="eway_state_code" maxlength="2" class="form-control"
+                    value="{{ old('eway_state_code', $business->eway_state_code) }}">
+                </div>
+                <div class="col-md-3">
+                  <label class="form-label">PIN Code</label>
+                  <input type="text" name="eway_pincode" maxlength="6" class="form-control"
+                    value="{{ old('eway_pincode', $business->eway_pincode ?: $business->postal_code) }}">
+                </div>
+                <div class="col-md-3">
+                  <label class="form-label">Timeout (seconds)</label>
+                  <input type="number" name="eway_timeout" min="5" max="120" class="form-control"
+                    value="{{ old('eway_timeout', $business->eway_timeout ?: 30) }}">
                 </div>
               </div>
             </div>

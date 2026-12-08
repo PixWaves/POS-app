@@ -36,11 +36,7 @@ class StockMovementController extends Controller
             return is_object($branch) ? (int) $branch->id : (int) $branch;
         }
 
-        if (session()->has('active_branch_id')) {
-            return (int) session('active_branch_id');
-        }
-
-        return auth()->user()->default_branch_id;
+        return auth()->user()?->preferredBranchId(session()->has('active_branch_id') ? (int) session('active_branch_id') : null);
     }
 
     protected function isRestrictedBranchRole(): bool
@@ -85,7 +81,7 @@ class StockMovementController extends Controller
                 $q->where('notes', 'like', "%{$search}%")
                     ->orWhereHas('product', function ($p) use ($search) {
                         $p->where('name', 'like', "%{$search}%")
-                          ->orWhere('sku', 'like', "%{$search}%")
+                          ->orWhere('item_code', 'like', "%{$search}%")
                           ->orWhere('model_no', 'like', "%{$search}%");
                     });
             });
@@ -98,7 +94,7 @@ class StockMovementController extends Controller
             ->when($this->isRestrictedBranchRole(), fn ($q) => $q->where('branch_id', $this->activeBranchId()))
             ->when(!$this->isRestrictedBranchRole() && $branchId, fn ($q) => $q->where('branch_id', $branchId))
             ->orderBy('name')
-            ->get(['id', 'name', 'sku', 'model_no']);
+            ->get(['id', 'name', 'item_code', 'model_no']);
 
         $movementTypes = [
             'received',

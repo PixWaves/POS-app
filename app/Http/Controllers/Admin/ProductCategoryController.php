@@ -8,6 +8,7 @@ use App\Support\RoleBranchSupport;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
@@ -19,6 +20,23 @@ class ProductCategoryController extends Controller
     protected function businessId(): int
     {
         return (int) auth()->user()->business_id;
+    }
+
+    protected function resolveCategory(
+        ProductCategory|string|int $category,
+        ProductCategory|string|int|null $nestedCategory = null
+    ): ProductCategory {
+        if ($category instanceof ProductCategory) {
+            return $category;
+        }
+
+        if ($nestedCategory instanceof ProductCategory) {
+            return $nestedCategory;
+        }
+
+        $id = $nestedCategory ?: $category;
+
+        return ProductCategory::query()->findOrFail((int) $id);
     }
 
     public function index(Request $request): View
@@ -60,15 +78,17 @@ class ProductCategoryController extends Controller
             'name' => Str::title((string) $validated['name']),
             'code' => Str::upper((string) $validated['code']),
             'status' => $request->boolean('status', true),
+            ...$this->priceConfiguration($request),
         ]);
 
         return redirect()
-            ->route($this->rolePrefix() . '.inventory.categories.index', $this->routeParams($request))
+            ->route($this->rolePrefix().'.inventory.categories.index', $this->routeParams($request))
             ->with('success', 'Category created successfully.');
     }
 
-    public function edit(Request $request, ProductCategory $category): View
+    public function edit(Request $request, ProductCategory|string|int $category, ProductCategory|string|int|null $nestedCategory = null): View
     {
+        $category = $this->resolveCategory($category, $nestedCategory);
         $this->authorizeCategory($category);
         abort_unless($this->canManageCategories(), 403);
 
@@ -79,8 +99,9 @@ class ProductCategoryController extends Controller
         ]);
     }
 
-    public function update(Request $request, ProductCategory $category): RedirectResponse
+    public function update(Request $request, ProductCategory|string|int $category, ProductCategory|string|int|null $nestedCategory = null): RedirectResponse
     {
+        $category = $this->resolveCategory($category, $nestedCategory);
         $this->authorizeCategory($category);
         abort_unless($this->canManageCategories(), 403);
 
@@ -90,15 +111,17 @@ class ProductCategoryController extends Controller
             'name' => Str::title((string) $validated['name']),
             'code' => Str::upper((string) $validated['code']),
             'status' => $request->boolean('status', true),
+            ...$this->priceConfiguration($request),
         ]);
 
         return redirect()
-            ->route($this->rolePrefix() . '.inventory.categories.index', $this->routeParams($request))
+            ->route($this->rolePrefix().'.inventory.categories.index', $this->routeParams($request))
             ->with('success', 'Category updated successfully.');
     }
 
-    public function destroy(Request $request, ProductCategory $category): RedirectResponse
+    public function destroy(Request $request, ProductCategory|string|int $category, ProductCategory|string|int|null $nestedCategory = null): RedirectResponse
     {
+        $category = $this->resolveCategory($category, $nestedCategory);
         $this->authorizeCategory($category);
         abort_unless($this->canManageCategories(), 403);
 
@@ -108,7 +131,7 @@ class ProductCategoryController extends Controller
         });
 
         return redirect()
-            ->route($this->rolePrefix() . '.inventory.categories.index', $this->routeParams($request))
+            ->route($this->rolePrefix().'.inventory.categories.index', $this->routeParams($request))
             ->with('success', 'Category deleted successfully.');
     }
 
@@ -125,7 +148,32 @@ class ProductCategoryController extends Controller
                     ->where('business_id', $this->businessId()),
             ],
             'status' => ['nullable', 'boolean'],
+            'enable_purchase_price' => ['nullable', 'boolean'],
+            'enable_mrp' => ['nullable', 'boolean'],
+            'enable_listing_price' => ['nullable', 'boolean'],
+            'enable_dealer_price' => ['nullable', 'boolean'],
+            'enable_reseller_price' => ['nullable', 'boolean'],
+            'enable_price_15' => ['nullable', 'boolean'],
+            'enable_price_20' => ['nullable', 'boolean'],
+            'enable_price_25' => ['nullable', 'boolean'],
+            'enable_price_30' => ['nullable', 'boolean'],
+            'enable_price_40' => ['nullable', 'boolean'],
+            'enable_price_50' => ['nullable', 'boolean'],
+            'enable_price_55' => ['nullable', 'boolean'],
         ]);
+    }
+
+    protected function priceConfiguration(Request $request): array
+    {
+        return collect(array_keys(ProductCategory::PRICE_FIELDS))
+            ->filter(fn (string $field): bool => Schema::hasColumn(
+                'product_categories',
+                'enable_'.$field
+            ))
+            ->mapWithKeys(fn (string $field): array => [
+                'enable_'.$field => $request->boolean('enable_'.$field),
+            ])
+            ->all();
     }
 
     protected function authorizeCategory(ProductCategory $category): void

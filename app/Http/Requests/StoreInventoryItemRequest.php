@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class StoreInventoryItemRequest extends FormRequest
 {
@@ -22,11 +23,26 @@ class StoreInventoryItemRequest extends FormRequest
             'type' => ['required', 'string', 'max:50'],
             'item_type' => ['required', 'string', 'max:50'],
             'item_code' => ['nullable', 'string', 'max:100'],
-            'sku' => ['nullable', 'string', 'max:100'],
-            'model_no' => ['nullable', 'string', 'max:150'],
+            'model_no' => [
+                'required',
+                'string',
+                'max:150',
+                Rule::unique('products', 'model_no')->where(function ($query) {
+                    $branchId = (int) (
+                        $this->input('branch_id')
+                        ?? data_get($this->input('branch_stocks'), '0.branch_id')
+                        ?? 0
+                    );
+
+                    $query->where('business_id', auth()->user()->business_id);
+
+                    if ($branchId > 0) {
+                        $query->where('branch_id', $branchId);
+                    }
+                }),
+            ],
             'serial_no' => ['nullable', 'string', 'max:150'],
             'part_no' => ['nullable', 'string', 'max:150'],
-            'barcode' => ['nullable', 'string', 'max:150'],
             'identifier_type' => ['nullable', 'string', 'max:100'],
             'identifier_value' => ['nullable', 'string', 'max:150'],
             'hsn_sac_code' => ['nullable', 'string', 'max:100'],
@@ -37,6 +53,16 @@ class StoreInventoryItemRequest extends FormRequest
             'igst_percent' => ['nullable', 'numeric', 'min:0', 'max:100'],
             'sales_price' => ['nullable', 'numeric', 'min:0'],
             'mrp' => ['nullable', 'numeric', 'min:0'],
+            'listing_price' => ['nullable', 'numeric', 'min:0'],
+            'dealer_price' => ['nullable', 'numeric', 'min:0'],
+            'reseller_price' => ['nullable', 'numeric', 'min:0'],
+            'price_15' => ['nullable', 'numeric', 'min:0'],
+            'price_20' => ['nullable', 'numeric', 'min:0'],
+            'price_25' => ['nullable', 'numeric', 'min:0'],
+            'price_30' => ['nullable', 'numeric', 'min:0'],
+            'price_40' => ['nullable', 'numeric', 'min:0'],
+            'price_50' => ['nullable', 'numeric', 'min:0'],
+            'price_55' => ['nullable', 'numeric', 'min:0'],
             'sales_account_id' => ['nullable', 'integer'],
             'sales_description' => ['nullable', 'string'],
             'purchase_price' => ['nullable', 'numeric', 'min:0'],
@@ -76,6 +102,13 @@ class StoreInventoryItemRequest extends FormRequest
             'branch_stocks.*.closing_value' => ['nullable', 'numeric', 'min:0'],
             'branch_stocks.*.display_qty' => ['nullable', 'numeric', 'min:0'],
             'branch_stocks.*.spares_qty' => ['nullable', 'numeric', 'min:0'],
+        ];
+    }
+
+    public function messages(): array
+    {
+        return [
+            'model_no.unique' => 'A product with this Model Number already exists in the selected branch.',
         ];
     }
 }

@@ -44,6 +44,7 @@
       "slug": [
         "admin.branches",
         "admin.users",
+        "admin.marketing-people",
         "admin.business.profile"
       ],
       "roles": [
@@ -61,6 +62,16 @@
           "slug": "admin.users"
         },
         {
+          "url": "/admin/marketing-people",
+          "name": "Marketing People",
+          "slug": "admin.marketing-people"
+        },
+        {
+          "url": "/admin/term-conditions",
+          "name": "Terms Master",
+          "slug": "admin.term-conditions"
+        },
+        {
           "url": "/admin/business/profile",
           "name": "Business Profile",
           "slug": "admin.business.profile"
@@ -76,6 +87,8 @@
       ],
       "roles": [
         "Admin",
+        "Accounts",
+        "Auditor",
         "Store Manager",
         "Billing",
         "Sales",
@@ -96,6 +109,9 @@
           "slug": "{role_prefix}.customers",
           "roles": [
             "Store Manager",
+            "Directors",
+            "Accounts",
+            "Auditor",
             "Billing",
             "Sales",
             "CRM"
@@ -112,8 +128,8 @@
       ],
       "roles": [
         "Admin",
-        "Directors",
         "Accounts",
+        "Auditor",
         "Store Manager",
         "Billing",
         "Sales"
@@ -144,8 +160,8 @@
           ]
         },
         {
-          "url": "/admin/inventory/import",
-          "name": "Import Inventory",
+          "url": "/admin/inventory/import?invoice_group=professional",
+          "name": "Import from Excel",
           "slug": "admin.inventory.import",
           "roles": [
             "Admin"
@@ -204,8 +220,8 @@
           "name": "Categories",
           "slug": "{role_prefix}.inventory.categories",
           "roles": [
-            "Directors",
             "Accounts",
+            "Auditor",
             "Store Manager",
             "Billing",
             "Sales"
@@ -216,8 +232,8 @@
           "name": "Items",
           "slug": "{role_prefix}.inventory.items",
           "roles": [
-            "Directors",
             "Accounts",
+            "Auditor",
             "Store Manager",
             "Billing",
             "Sales"
@@ -233,7 +249,7 @@
         },
         {
           "url": "/{role_prefix}/branches/{branch_id}/inventory/import",
-          "name": "Import Inventory",
+          "name": "Import from Excel",
           "slug": "{role_prefix}.inventory.import",
           "roles": [
             "Store Manager"
@@ -244,8 +260,8 @@
           "name": "Inventory Tracker",
           "slug": "{role_prefix}.inventory.tracker",
           "roles": [
-            "Directors",
             "Accounts",
+            "Auditor",
             "Store Manager",
             "Billing",
             "Sales"
@@ -256,7 +272,6 @@
           "name": "Stock Transfers",
           "slug": "{role_prefix}.inventory.transfers",
           "roles": [
-            "Directors",
             "Accounts",
             "Store Manager",
             "Billing",
@@ -286,11 +301,15 @@
       ]
     },
     {
-      "name": "Dealer Management",
+      "name": "Dealers & Vendors",
       "icon": "menu-icon icon-base ti tabler-user-dollar",
       "slug": [
         "admin.dealers",
-        "{role_prefix}.dealers"
+        "admin.vendors",
+        "admin.resellers",
+        "{role_prefix}.dealers",
+        "{role_prefix}.vendors",
+        "{role_prefix}.resellers"
       ],
       "roles": [
         "Admin",
@@ -319,6 +338,40 @@
           ]
         },
         {
+          "url": "/admin/resellers",
+          "name": "Resellers",
+          "icon": "menu-icon icon-base ti tabler-users",
+          "slug": "admin.resellers",
+          "roles": [
+            "admin"
+          ]
+        },
+        {
+          "url": "/admin/resellers/create",
+          "name": "Add Reseller",
+          "icon": "menu-icon icon-base ti tabler-user-plus",
+          "slug": "admin.resellers.create",
+          "roles": [
+            "admin"
+          ]
+        },
+        {
+          "url": "/admin/vendors",
+          "name": "Vendors",
+          "slug": "admin.vendors",
+          "roles": [
+            "Admin"
+          ]
+        },
+        {
+          "url": "/admin/vendors/create",
+          "name": "Add Vendor",
+          "slug": "admin.vendors.create",
+          "roles": [
+            "Admin"
+          ]
+        },
+        {
           "url": "/{role_prefix}/branches/{branch_id}/dealers",
           "name": "Dealers",
           "slug": "{role_prefix}.dealers",
@@ -341,19 +394,80 @@
             "Billing",
             "Sales"
           ]
+        },
+        {
+          "url": "/{role_prefix}/branches/{branch_id}/resellers",
+          "name": "Resellers",
+          "icon": "menu-icon icon-base ti tabler-users",
+          "slug": "{role_prefix}.resellers",
+          "roles": [
+            "store-manager",
+            "billing",
+            "sales"
+          ],
+          "requires_branch": true
+        },
+        {
+          "url": "/{role_prefix}/branches/{branch_id}/resellers/create",
+          "name": "Add Reseller",
+          "icon": "menu-icon icon-base ti tabler-user-plus",
+          "slug": "{role_prefix}.resellers.create",
+          "roles": [
+            "store-manager",
+            "billing",
+            "sales"
+          ],
+          "requires_branch": true
+        },
+        {
+          "url": "/{role_prefix}/branches/{branch_id}/vendors",
+          "name": "Vendors",
+          "slug": "{role_prefix}.vendors",
+          "roles": [
+            "Directors",
+            "Accounts",
+            "Auditor",
+            "Store Manager",
+            "Billing",
+            "Sales"
+          ]
+        },
+        {
+          "url": "/{role_prefix}/branches/{branch_id}/vendors/create",
+          "name": "Add Vendor",
+          "slug": "{role_prefix}.vendors.create",
+          "roles": [
+            "Auditor",
+            "Store Manager",
+            "Billing",
+            "Sales"
+          ]
         }
+      ]
+    },
+    {
+      "url": "/amc-contracts",
+      "name": "AMC Subscriptions",
+      "icon": "menu-icon icon-base ti tabler-calendar-repeat",
+      "slug": "amc-contracts",
+      "roles": [
+        "Admin",
+        "Accounts",
+        "Sales",
+        "CRM"
       ]
     },
     {
       "name": "Sales Documents",
       "icon": "menu-icon icon-base ti tabler-file-invoice",
       "slug": [
-        "admin.quotations",
         "admin.proforma",
         "admin.invoices",
-        "{role_prefix}.quotations",
+        "admin.deleted-invoices",
         "{role_prefix}.proforma",
-        "{role_prefix}.invoices"
+        "{role_prefix}.invoices",
+        "delivery-challans",
+        "eway-bills"
       ],
       "roles": [
         "Admin",
@@ -367,14 +481,6 @@
         "Delivery"
       ],
       "submenu": [
-        {
-          "url": "/admin/quotations",
-          "name": "Quotations",
-          "slug": "admin.quotations",
-          "roles": [
-            "Admin"
-          ]
-        },
         {
           "url": "/admin/proforma-invoices",
           "name": "Proforma Invoices",
@@ -392,16 +498,11 @@
           ]
         },
         {
-          "url": "/{role_prefix}/branches/{branch_id}/quotations",
-          "name": "Quotations",
-          "slug": "{role_prefix}.quotations",
+          "url": "/admin/deleted-invoices",
+          "name": "Deleted Invoices",
+          "slug": "admin.deleted-invoices",
           "roles": [
-            "Directors",
-            "Auditor",
-            "Store Manager",
-            "Billing",
-            "Sales",
-            "CRM"
+            "Admin"
           ]
         },
         {
@@ -428,9 +529,59 @@
             "Store Manager",
             "Billing",
             "Sales",
+            "CRM",
+            "Delivery"
+          ]
+        },
+        {
+          "url": "/delivery-challans",
+          "name": "Delivery Challans",
+          "slug": "delivery-challans",
+          "roles": [
+            "Admin",
+            "Directors",
+            "Accounts",
+            "Auditor",
+            "Store Manager",
+            "Billing",
+            "Sales",
+            "Delivery"
+          ]
+        },
+        {
+          "url": "/eway-bills",
+          "name": "E-Way Bills",
+          "slug": "eway-bills",
+          "roles": [
+            "Admin",
+            "Directors",
+            "Accounts",
+            "Auditor",
+            "Store Manager",
+            "Billing",
+            "Sales",
             "Delivery"
           ]
         }
+      ]
+    },
+    {
+      "url": "/admin/pending-collections",
+      "name": "Pending Collections",
+      "icon": "menu-icon icon-base ti tabler-phone-call",
+      "slug": "admin.pending-collections",
+      "roles": [
+        "Admin"
+      ]
+    },
+    {
+      "url": "/{role_prefix}/branches/{branch_id}/pending-collections",
+      "name": "Pending Collections",
+      "icon": "menu-icon icon-base ti tabler-phone-call",
+      "slug": "{role_prefix}.pending-collections",
+      "roles": [
+        "Billing",
+        "CRM"
       ]
     },
     {
@@ -463,8 +614,8 @@
         },
         {
           "url": "/admin/vouchers/create?type=expense",
-          "name": "Add Expense",
-          "slug": "admin.vouchers.create",
+          "name": "Create Voucher",
+          "slug": "admin.vouchers.create.expense",
           "roles": [
             "Admin"
           ]
@@ -472,7 +623,7 @@
         {
           "url": "/admin/vouchers/create?type=income",
           "name": "Add Income",
-          "slug": "admin.vouchers.create",
+          "slug": "admin.vouchers.create.income",
           "roles": [
             "Admin"
           ]
@@ -495,7 +646,7 @@
         },
         {
           "url": "/admin/reports/vouchers",
-          "name": "Voucher Reports",
+          "name": "Financial & Tax Report",
           "slug": "admin.reports.vouchers",
           "roles": [
             "Admin"
@@ -537,8 +688,8 @@
         },
         {
           "url": "/{role_prefix}/branches/{branch_id}/vouchers/create?type=expense",
-          "name": "Add Expense",
-          "slug": "{role_prefix}.vouchers.create",
+          "name": "Create Voucher",
+          "slug": "{role_prefix}.vouchers.create.expense",
           "roles": [
             "Auditor",
             "Store Manager",
@@ -548,11 +699,45 @@
         {
           "url": "/{role_prefix}/branches/{branch_id}/vouchers/create?type=income",
           "name": "Add Income",
-          "slug": "{role_prefix}.vouchers.create",
+          "slug": "{role_prefix}.vouchers.create.income",
           "roles": [
             "Auditor",
             "Store Manager",
             "Billing"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Ownership & Loans",
+      "icon": "menu-icon icon-base ti tabler-businessplan",
+      "slug": [
+        "admin.ownership-finance",
+        "{role_prefix}.ownership-finance"
+      ],
+      "roles": [
+        "Admin",
+        "Directors",
+        "Accounts",
+        "Auditor"
+      ],
+      "submenu": [
+        {
+          "url": "/admin/ownership-finance",
+          "name": "Shareholders & Loans",
+          "slug": "admin.ownership-finance",
+          "roles": [
+            "Admin"
+          ]
+        },
+        {
+          "url": "/{role_prefix}/ownership-finance",
+          "name": "Shareholders & Loans",
+          "slug": "{role_prefix}.ownership-finance",
+          "roles": [
+            "Directors",
+            "Accounts",
+            "Auditor"
           ]
         }
       ]
@@ -577,7 +762,11 @@
       "icon": "menu-icon icon-base ti tabler-chart-bar",
       "slug": [
         "admin.reports.sales",
+        "admin.reports.marketing-sales",
+        "admin.reports.dealer-sales",
+        "admin.reports.invoices",
         "admin.reports.vouchers",
+        "amc-contracts.report",
         "{role_prefix}.reports.sales",
         "{role_prefix}.reports.vouchers"
       ],
@@ -593,23 +782,57 @@
       "submenu": [
         {
           "url": "/admin/reports/sales",
-          "name": "Sales Reports",
+          "name": "Sales Report",
           "slug": "admin.reports.sales",
           "roles": [
             "Admin"
           ]
         },
         {
+          "url": "/admin/reports/marketing-sales",
+          "name": "Marketing Sales Report",
+          "slug": "admin.reports.marketing-sales",
+          "roles": [
+            "Admin"
+          ]
+        },
+        {
+          "url": "/admin/reports/invoices",
+          "name": "Invoice Report",
+          "slug": "admin.reports.invoices",
+          "roles": [
+            "Admin"
+          ]
+        },
+        {
+          "url": "/admin/reports/dealer-sales",
+          "name": "Dealer Sales Report",
+          "slug": "admin.reports.dealer-sales",
+          "roles": [
+            "Admin"
+          ]
+        },
+        {
           "url": "/admin/reports/vouchers",
-          "name": "Income & Expense Reports",
+          "name": "Financial & Tax Report",
           "slug": "admin.reports.vouchers",
           "roles": [
             "Admin"
           ]
         },
         {
+          "url": "/amc-contracts/report",
+          "name": "AMC Report",
+          "slug": "amc-contracts.report",
+          "roles": [
+            "Admin",
+            "Accounts",
+            "Sales"
+          ]
+        },
+        {
           "url": "/{role_prefix}/reports/sales",
-          "name": "Sales Reports",
+          "name": "Sales Report",
           "slug": "{role_prefix}.reports.sales",
           "roles": [
             "Directors",
@@ -622,7 +845,7 @@
         },
         {
           "url": "/{role_prefix}/reports/vouchers",
-          "name": "Income & Expense Reports",
+          "name": "Financial & Tax Report",
           "slug": "{role_prefix}.reports.vouchers",
           "roles": [
             "Directors",
@@ -632,6 +855,17 @@
             "Billing"
           ]
         }
+      ]
+    },
+    {
+      "url": "/price-labels",
+      "name": "Price Labels",
+      "icon": "menu-icon icon-base ti tabler-tag",
+      "slug": "price-labels",
+      "roles": [
+        "Admin",
+        "Store Manager",
+        "Billing"
       ]
     },
     {

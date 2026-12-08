@@ -4,6 +4,8 @@
   $selectedDealerId = (string) old('dealer_id', $selectedDealerId ?? $payment->dealer_id ?? '');
   $selectedInvoiceId = (string) old('invoice_id', $selectedInvoiceId ?? $payment->invoice_id ?? '');
   $selectedInvoice = $outstandingInvoices->firstWhere('id', (int) $selectedInvoiceId);
+  $selectedPartyName = $selectedInvoice?->dealer?->business_name ?: ($selectedInvoice?->customer_name ?? '');
+  $selectedPartyType = $selectedInvoice?->dealer?->party_type ?: ($selectedInvoice ? 'customer' : '');
 @endphp
 
 <div class="row g-4">
@@ -38,15 +40,10 @@
           </div>
 
           <div class="col-md-6">
-            <label class="form-label">Dealer</label>
-            <select name="dealer_id" id="dealer_id" class="form-select" required>
-              <option value="">Select Dealer</option>
-              @foreach ($dealers as $dealer)
-                <option value="{{ $dealer->id }}" @selected($selectedDealerId === (string) $dealer->id)>
-                  {{ $dealer->dealer_code }} - {{ $dealer->business_name }}
-                </option>
-              @endforeach
-            </select>
+            <label class="form-label">Customer / Dealer</label>
+            <input type="text" id="payment_party_display" class="form-control"
+              value="{{ $selectedPartyName }}{{ $selectedPartyType ? ' (' . ucfirst($selectedPartyType) . ')' : '' }}" readonly>
+            <input type="hidden" name="dealer_id" id="dealer_id" value="{{ $selectedDealerId }}">
           </div>
 
           <div class="col-md-6">
@@ -56,8 +53,11 @@
               @foreach ($outstandingInvoices as $invoice)
                 <option value="{{ $invoice->id }}"
                   data-pending="{{ round((float) ($invoice->pending_amount ?? 0), 2) }}"
+                  data-customer="{{ $invoice->dealer?->business_name ?: $invoice->customer_name }}"
+                  data-party-type="{{ $invoice->dealer?->party_type ?: 'customer' }}"
+                  data-dealer-id="{{ $invoice->dealer_id }}"
                   @selected($selectedInvoiceId === (string) $invoice->id)>
-                  {{ $invoice->document_no }} | Pending: {{ number_format((float) ($invoice->pending_amount ?? 0), 2) }}
+                  {{ $invoice->document_no }} | {{ $invoice->dealer?->business_name ?: $invoice->customer_name }} | Pending: {{ number_format((float) ($invoice->pending_amount ?? 0), 2) }}
                 </option>
               @endforeach
             </select>
@@ -105,10 +105,10 @@
     <div class="card border-0 shadow-sm mb-4">
       <div class="card-body p-4">
         <h5 class="mb-3">What This Updates</h5>
-        <div class="text-muted mb-2">1. Dealer payment history</div>
+        <div class="text-muted mb-2">1. Customer/dealer payment history</div>
         <div class="text-muted mb-2">2. Invoice paid amount</div>
         <div class="text-muted mb-2">3. Invoice pending balance</div>
-        <div class="text-muted">4. Dealer outstanding summary</div>
+        <div class="text-muted">4. Outstanding invoice summary</div>
       </div>
     </div>
 

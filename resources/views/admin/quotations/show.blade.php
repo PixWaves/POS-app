@@ -19,6 +19,10 @@
     }
 
     $totalQty = collect($quotation->items)->sum(fn($item) => (float) ($item->qty ?? 0));
+    $money = fn ($value) => \App\Support\MoneyFormat::display($value);
+    $isDomesticDocument = $quotation->items->isNotEmpty() && $quotation->items->every(
+        fn ($item) => strtolower((string) ($item->product_type ?: ($item->product?->invoice_group ?: 'professional'))) === 'domestic'
+    );
     $routeBranch = request()->route('branch');
     $routeParams = $routeBranch
         ? ['branch' => is_object($routeBranch) ? $routeBranch->id : $routeBranch]
@@ -119,6 +123,24 @@
                   <span class="text-body-secondary">Place Of Supply</span>
                   <span class="fw-semibold text-end">{{ $quotation->place_of_supply ?: '-' }}</span>
                 </div>
+                <div class="mb-2 d-flex justify-content-between gap-3">
+                  <span class="text-body-secondary">Format</span>
+                  <span class="fw-semibold text-end">{{ ucfirst($quotation->invoice_format ?: 'professional') }}</span>
+                </div>
+                <div class="mb-2 d-flex justify-content-between gap-3">
+                  <span class="text-body-secondary">Payment Mode</span>
+                  <span class="fw-semibold text-end">{{ $quotation->payment_mode ?: '-' }}</span>
+                </div>
+                @if (strtoupper((string) $quotation->payment_mode) === 'CREDIT')
+                  <div class="mb-2 d-flex justify-content-between gap-3">
+                    <span class="text-body-secondary">Credit Period</span>
+                    <span class="fw-semibold text-end">{{ (int) $quotation->credit_period_days }} days</span>
+                  </div>
+                @endif
+                <div class="mb-2 d-flex justify-content-between gap-3">
+                  <span class="text-body-secondary">Warranty Letter</span>
+                  <span class="fw-semibold text-end">{{ $quotation->attach_warranty_letter ? 'Attached to output' : 'Not attached' }}</span>
+                </div>
 
                 <div class="d-flex justify-content-between gap-3">
                   <span class="text-body-secondary">Sales Person</span>
@@ -188,8 +210,12 @@
                     <th style="width: 130px;">Model No</th>
                     <th style="width: 120px;">HSN/SAC</th>
                     <th style="width: 100px;" class="text-end">Qty</th>
-                    <th style="width: 110px;" class="text-end">Rate</th>
-                    <th style="width: 110px;" class="text-end">Discount</th>
+                    <th style="width: 130px;">Product Type</th>
+                    <th style="width: 130px;">Price Type</th>
+                    @if ($isDomesticDocument)<th style="width: 110px;" class="text-end">MRP</th>@endif
+                    <th style="width: 110px;" class="text-end">Unit Price</th>
+                    @if ($isDomesticDocument)<th style="width: 110px;" class="text-end">Discount</th>@endif
+                    <th style="width: 120px;" class="text-end">Taxable</th>
                     <th style="width: 100px;" class="text-end">Tax %</th>
                     <th style="width: 140px;" class="text-end">Line Total</th>
                   </tr>
@@ -224,9 +250,13 @@
                       }
                       $taxPercent = (float) $taxPercent;
 
+                      $productType = strtolower((string) ($item->product_type ?: ($product?->invoice_group ?: 'professional')));
                       $lineTotal = $item->line_total;
-                      if ($lineTotal === null || $lineTotal === '' || (float) $lineTotal == 0) {
-                          $lineTotal = $qty * $rate - $discountAmount;
+                      if ($lineTotal === null || $lineTotal === '') {
+                          $netAmount = max(0, $qty * $rate - $discountAmount);
+                          $lineTotal = $productType === 'domestic'
+                              ? $netAmount
+                              : $netAmount + ($netAmount * $taxPercent / 100);
                       }
                       $lineTotal = (float) $lineTotal;
 
@@ -249,14 +279,18 @@
                           <small class="text-body-secondary d-block">{{ $unitName }}</small>
                         @endif
                       </td>
-                      <td class="text-end">{{ number_format($rate, 2) }}</td>
-                      <td class="text-end">{{ number_format($discountAmount, 2) }}</td>
-                      <td class="text-end">{{ number_format($taxPercent, 2) }}</td>
-                      <td class="text-end fw-semibold">{{ number_format($lineTotal, 2) }}</td>
+                      <td>{{ ucfirst($item->product_type ?: 'professional') }}</td>
+                      <td>{{ \App\Services\ProductPriceService::TYPES[$item->price_type ?? ''] ?? ($item->price_type ?: '-') }}</td>
+                      @if ($isDomesticDocument)<td class="text-end">{{ $money($item->mrp_snapshot ?: ($product?->mrp ?? 0)) }}</td>@endif
+                      <td class="text-end">{{ $money($rate) }}</td>
+                      @if ($isDomesticDocument)<td class="text-end">{{ $money($discountAmount) }}</td>@endif
+                      <td class="text-end">{{ $money($item->taxable_value ?? 0) }}</td>
+                      <td class="text-end">{{ $money($taxPercent) }}</td>
+                      <td class="text-end fw-semibold">{{ $money($lineTotal) }}</td>
                     </tr>
                   @empty
                     <tr>
-                      <td colspan="9" class="text-center text-body-secondary py-4">No items found.</td>
+                      <td colspan="{{ $isDomesticDocument ? 13 : 11 }}" class="text-center text-body-secondary py-4">No items found.</td>
                     </tr>
                   @endforelse
                 </tbody>
@@ -282,6 +316,11 @@
                 <div class="d-flex justify-content-between mb-2">
                   <span class="text-body-secondary">Tax</span>
                   <span class="fw-medium">{{ number_format((float) ($quotation->tax_total ?? 0), 2) }}</span>
+                </div>
+
+                <div class="d-flex justify-content-between mb-2">
+                  <span class="text-body-secondary">Taxable</span>
+                  <span class="fw-medium">{{ number_format($quotation->items->sum(fn ($item) => (float) ($item->taxable_value ?? 0)), 2) }}</span>
                 </div>
 
                 <div class="d-flex justify-content-between mb-2">
@@ -315,13 +354,13 @@
             <div class="col-md-6">
               <div class="border rounded p-3 h-100">
                 <h6 class="mb-3">Bank / Payment Details</h6>
-                <div class="mb-2"><strong>Bank Name:</strong> {{ $quotation->bank_name ?: 'AXIS BANK – Chrompet' }}
+                <div class="mb-2"><strong>Bank Name:</strong> {{ $quotation->bank_name ?: '-' }}
                 </div>
                 <div class="mb-2"><strong>Account Name:</strong>
-                  {{ $quotation->bank_account_name ?: 'NEXTGEN PRO KITCHEN SOLUTIONS PRIVATE LIMITED' }}</div>
-                <div class="mb-2"><strong>Account No:</strong> {{ $quotation->bank_account_no ?: '925020009586482' }}
+                  {{ $quotation->bank_account_name ?: '-' }}</div>
+                <div class="mb-2"><strong>Account No:</strong> {{ $quotation->bank_account_no ?: '-' }}
                 </div>
-                <div class="mb-2"><strong>IFSC:</strong> {{ $quotation->bank_ifsc ?: 'UTIB0006049' }}</div>
+                <div class="mb-2"><strong>IFSC:</strong> {{ $quotation->bank_ifsc ?: '-' }}</div>
                 <div class="mb-0"><strong>UPI ID:</strong> {{ $quotation->upi_id ?: 'N/A' }}</div>
               </div>
             </div>

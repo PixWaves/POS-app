@@ -1,6 +1,6 @@
 @extends('layouts/layoutMaster')
 
-@section('title', 'Create Proforma Invoice')
+@section('title', ! empty($isEdit) ? 'Edit Proforma Invoice' : 'Create Proforma Invoice')
 
 @section('vendor-style')
   @vite(['resources/assets/vendor/libs/animate-css/animate.scss', 'resources/assets/vendor/libs/sweetalert2/sweetalert2.scss'])
@@ -14,14 +14,16 @@
   <style>
     .invoice-like-table .table-wrap {
       overflow-x: auto;
+      position: relative;
+      overscroll-behavior-inline: contain;
       border: 1px solid #d9dde3;
       border-radius: 10px;
       background: #fff;
     }
 
-    .invoice-like-table table {
+    .invoice-like-table .table-wrap > table {
       width: 100%;
-      min-width: 1200px;
+      min-width: 1220px;
       border-collapse: collapse;
       table-layout: fixed;
     }
@@ -47,6 +49,9 @@
       text-transform: uppercase;
       padding: 14px 12px;
       white-space: nowrap;
+      position: sticky;
+      top: 0;
+      z-index: 8;
     }
 
     .invoice-like-table .col-no {
@@ -59,19 +64,28 @@
     }
 
     .invoice-like-table .col-qty {
-      width: 220px;
+      width: 190px;
     }
 
     .invoice-like-table .col-discount {
-      width: 220px;
+      width: 165px;
+    }
+
+    #items-table.hide-line-discounts .line-discount-fields {
+      display: none !important;
+    }
+
+    #items-table tr.professional-row .line-discount-fields {
+      visibility: hidden;
+      pointer-events: none;
     }
 
     .invoice-like-table .col-tax {
-      width: 150px;
+      width: 105px;
     }
 
     .invoice-like-table .col-amount {
-      width: 170px;
+      width: 140px;
     }
 
     .invoice-like-table .col-action {
@@ -80,7 +94,7 @@
     }
 
     .invoice-like-table .cell-pad {
-      padding: 12px;
+      padding: 8px;
     }
 
     .invoice-like-table .row-no {
@@ -184,6 +198,19 @@
     }
 
     .summary-card table {
+      width: 100%;
+      table-layout: fixed;
+    }
+
+    .summary-card th {
+      width: 58%;
+    }
+
+    .summary-card td {
+      width: 42%;
+    }
+
+    .summary-card table {
       min-width: auto;
     }
 
@@ -199,13 +226,24 @@
       border-bottom: 0;
     }
 
-    .stock-badge {
-      display: inline-block;
+    .item-badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
       margin-top: 8px;
+      align-items: center;
+    }
+
+    .stock-badge,
+    .invoice-group-badge {
+      display: inline-block;
       padding: 4px 10px;
       border-radius: 999px;
       font-size: 12px;
       font-weight: 700;
+    }
+
+    .stock-badge {
       background: #fff1f2;
       color: #dc2626;
       border: 1px solid #fecaca;
@@ -221,6 +259,32 @@
       color: #fff;
       border-color: #7f1d1d;
     }
+
+    .invoice-group-badge.is-professional {
+      background: #eef2ff;
+      color: #3730a3;
+      border: 1px solid #c7d2fe;
+    }
+
+    .invoice-group-badge.is-domestic {
+      background: #fff7ed;
+      color: #c2410c;
+      border: 1px solid #fdba74;
+    }
+
+    #items-table th.col-no,
+    #items-table td:first-child { position: sticky; left: 0; z-index: 6; background: #fff; }
+    #items-table th.col-items,
+    #items-table td:nth-child(2) { position: sticky; left: 60px; z-index: 5; background: #fff; box-shadow: 6px 0 10px -10px #111827; }
+    #items-table th.col-action,
+    #items-table td:last-child { position: sticky; right: 0; z-index: 6; background: #fff; box-shadow: -6px 0 10px -10px #111827; }
+    #items-table thead th.col-no,
+    #items-table thead th.col-items,
+    #items-table thead th.col-action { background: #f4f5f7; z-index: 10; }
+    #items-table .form-control,
+    #items-table .form-select { width: 100%; min-width: 0; }
+    #items-table .product-select { min-width: 100%; text-overflow: ellipsis; }
+    #items-table tbody td { height: auto; }
   </style>
 @endsection
 
@@ -245,17 +309,109 @@
     } else {
         $rolePrefix = 'admin';
     }
+    $currencySymbol = auth()->user()->business?->currency_symbol ?: html_entity_decode('&#8377;', ENT_QUOTES, 'UTF-8');
     $routeBranch = request()->route('branch');
     $routeParams = $routeBranch
         ? ['branch' => is_object($routeBranch) ? $routeBranch->id : $routeBranch]
         : [];
 
-    $branchProductsJson = ($products ?? collect())
+    $isEdit = ! empty($isEdit);
+    $editingProforma = $editingProforma ?? null;
+    $proformaPrefill = is_array($proformaPrefill ?? null) ? $proformaPrefill : [];
+    if ($isEdit && $editingProforma) {
+        $editingProforma->loadMissing('items.product');
+        $proformaPrefill = array_replace([
+            'branch_id' => $editingProforma->branch_id,
+            'dealer_id' => $editingProforma->dealer_id,
+            'document_date' => optional($editingProforma->document_date)->format('Y-m-d'),
+            'expiry_date' => optional($editingProforma->expiry_date)->format('Y-m-d'),
+            'status' => $editingProforma->status,
+            'tax_label' => $editingProforma->tax_label,
+            'customer_name' => $editingProforma->customer_name,
+            'customer_email' => $editingProforma->customer_email,
+            'customer_phone' => $editingProforma->customer_phone,
+            'customer_gstin' => $editingProforma->customer_gstin,
+            'customer_state' => $editingProforma->customer_state,
+            'customer_pan' => $editingProforma->customer_pan,
+            'marketer_id' => $editingProforma->marketer_id,
+            'lead_source' => $editingProforma->lead_source,
+            'sales_person_name' => $editingProforma->sales_person_name,
+            'marketing_person_name' => $editingProforma->marketing_person_name,
+            'billing_address' => $editingProforma->billing_address,
+            'shipping_address' => $editingProforma->shipping_address,
+            'dispatch_address' => $editingProforma->dispatch_address,
+            'dispatch_from_address' => $editingProforma->dispatch_from_address,
+            'notes' => $editingProforma->notes,
+            'terms' => $editingProforma->terms,
+            'payment_mode' => $editingProforma->payment_mode,
+            'payment_type' => $editingProforma->payment_type,
+            'lead_time' => $editingProforma->lead_time,
+            'paid_amount' => $editingProforma->paid_amount,
+            'payment_details' => $editingProforma->payment_details,
+            'installation_charge' => $editingProforma->installation_charge,
+            'transport_charge' => $editingProforma->transport_charge,
+            'courier_charge' => $editingProforma->courier_charge,
+            'freight_charge' => $editingProforma->freight_charge,
+            'packing_charge' => $editingProforma->packing_charge,
+            'wooden_packing_charge' => $editingProforma->wooden_packing_charge,
+            'cash_discount' => $editingProforma->cash_discount,
+            'subtotal' => $editingProforma->subtotal,
+            'discount_total' => $editingProforma->discount_total,
+            'tax_total' => $editingProforma->tax_total,
+            'round_off' => $editingProforma->round_off,
+            'grand_total' => $editingProforma->grand_total,
+        ], $proformaPrefill);
+        if (empty($proformaPrefill['items'])) {
+            $proformaPrefill['items'] = \App\Support\DocumentFormInput::snapshotDocumentItems($editingProforma->items, false);
+        }
+    }
+    $prefillValue = fn($key, $default = null) => data_get($proformaPrefill, $key, $default);
+    $proformaRouteParams = $isEdit
+        ? array_merge($routeParams, ['proformaInvoice' => $editingProforma->id])
+        : $routeParams;
+    $formAction = $isEdit
+        ? route($rolePrefix . '.proforma.update', $proformaRouteParams)
+        : route($rolePrefix . '.proforma.store', $routeParams);
+
+    $prefillItems = \App\Support\DocumentFormInput::restoreItems(
+        old('items'),
+        old('items_payload'),
+        $prefillValue('items', [])
+    );
+    $itemRows = $prefillItems !== [] ? $prefillItems : [[
+        'qty' => 1,
+        'price_type' => 'mrp',
+        'unit_price' => 0,
+        'discount_percent' => 0,
+        'discount_amount' => 0,
+        'taxable_value' => 0,
+        'tax_percent' => 0,
+    ]];
+
+    $branchProductsJson = collect($products ?? [])
         ->map(function ($product) {
+            if (is_array($product)) {
+                return $product;
+            }
+
             return [
-                'id' => $product->id,
+                'id' => (int) $product->id,
                 'name' => $product->name,
+                'description' => (string) ($product->description ?? ''),
                 'sales_price' => (float) ($product->sales_price ?? 0),
+                'listing_price' => (float) ($product->listing_price ?? $product->sales_price ?? 0),
+                'mrp' => (float) ($product->mrp ?? 0),
+                'dealer_price' => (float) ($product->dealer_price ?? 0),
+                'reseller_price' => (float) ($product->reseller_price ?? 0),
+                'price_15' => (float) ($product->price_15 ?? 0),
+                'price_20' => (float) ($product->price_20 ?? 0),
+                'price_25' => (float) ($product->price_25 ?? 0),
+                'price_30' => (float) ($product->price_30 ?? 0),
+                'price_40' => (float) ($product->price_40 ?? 0),
+                'price_50' => (float) ($product->price_50 ?? 0),
+                'price_55' => (float) ($product->price_55 ?? 0),
+                'invoice_group' => $product->invoice_group ?? 'professional',
+                'is_serialized' => (bool) $product->is_serialized,
                 'tax_percent' => (float) ($product->tax_percent ?? 0),
                 'hsn_sac_code' => $product->hsn_sac_code ?? '',
                 'model_no' => $product->model_no ?? '',
@@ -271,52 +427,74 @@
     <div class="col-12">
       @include('components.app-alerts')
 
-      <form method="POST" action="{{ route($rolePrefix . '.proforma.store', $routeParams) }}" id="proformaForm">
+      <form method="POST" action="{{ $formAction }}" id="proformaForm" enctype="multipart/form-data">
         @csrf
+        @if ($isEdit)
+          @method('PUT')
+        @endif
+        <input type="hidden" name="items_payload" id="items_payload" value="">
+        <input type="hidden" name="confirm_credit_invoice" id="confirm_credit_invoice" value="0">
 
         <!-- Header + Customer / Office Details (same clean layout as Invoice) -->
         <div class="card mb-6">
           <div class="card-body p-6 p-md-8">
             <div class="d-flex flex-column flex-xl-row justify-content-between gap-6">
               <div>
-                <h4 class="mb-2">Create Proforma Invoice</h4>
-                <p class="mb-0 text-body-secondary">Proforma invoice item table updated.</p>
+                <h4 class="mb-2">{{ $isEdit ? 'Edit Proforma Invoice' : 'Create Proforma Invoice' }}</h4>
+                <p class="mb-0 text-body-secondary">
+                  @if ($isEdit)
+                    Document No: <strong>{{ $editingProforma->document_no }}</strong>
+                    <a href="#edit-history" class="ms-2">View edit history</a>
+                  @else
+                    Proforma invoice item table updated.
+                  @endif
+                </p>
               </div>
               <div class="row g-4" style="min-width: 520px;">
                 <div class="col-md-6">
                   <label class="form-label required-label">Document Date <span class="star">*</span></label>
                   <input type="date" name="document_date" class="form-control"
-                    value="{{ old('document_date', now()->format('Y-m-d')) }}" required>
+                    value="{{ old('document_date', $prefillValue('document_date', now()->format('Y-m-d'))) }}" required>
                 </div>
                 <div class="col-md-6">
                   <label class="form-label">Expiry Date</label>
-                  <input type="date" name="expiry_date" class="form-control" value="{{ old('expiry_date') }}">
+                  <input type="date" name="expiry_date" class="form-control" value="{{ old('expiry_date', $prefillValue('expiry_date')) }}">
                 </div>
                 <div class="col-md-6">
                   <label class="form-label">Status</label>
                   <select name="status" class="form-select">
-                    <option value="draft" {{ old('status', 'draft') == 'draft' ? 'selected' : '' }}>Draft</option>
-                    <option value="sent" {{ old('status') == 'sent' ? 'selected' : '' }}>Sent</option>
+                    <option value="draft" {{ old('status', $prefillValue('status', 'draft')) == 'draft' ? 'selected' : '' }}>Draft</option>
+                    <option value="sent" {{ old('status', $prefillValue('status')) == 'sent' ? 'selected' : '' }}>Sent</option>
                   </select>
                 </div>
                 <div class="col-md-6">
                   <label class="form-label required-label">Branch <span class="star">*</span></label>
-                  <select name="branch_id" id="branch_id" class="form-select" required>
-                    <option value="">Select Branch</option>
-                    @foreach ($branches as $branch)
-                      <option value="{{ $branch->id }}"
-                        {{ (string) old('branch_id', $selectedBranchId ?? null) === (string) $branch->id ? 'selected' : '' }}>
-                        {{ $branch->name }}
-                      </option>
-                    @endforeach
-                  </select>
+                  @if (in_array($rolePrefix, ['billing', 'sales', 'store-manager', 'crm', 'delivery'], true))
+                    <input type="hidden" name="branch_id" id="branch_id" value="{{ old('branch_id', $selectedBranchId ?? ($branches->first()->id ?? '')) }}">
+                    <input type="text" class="form-control" value="{{ optional($branches->firstWhere('id', (int) old('branch_id', $selectedBranchId ?? 0)))->name ?: optional($branches->first())->name }}" readonly>
+                  @else
+                    <select name="branch_id" id="branch_id" class="form-select" required>
+                      <option value="">Select Branch</option>
+                      @foreach ($branches as $branch)
+                        <option value="{{ $branch->id }}"
+                          {{ (string) old('branch_id', $selectedBranchId ?? null) === (string) $branch->id ? 'selected' : '' }}>
+                          {{ $branch->name }}
+                        </option>
+                      @endforeach
+                    </select>
+                  @endif
                 </div>
                 <div class="col-md-6">
                   <label class="form-label">Tax Type</label>
                   <select name="tax_label" class="form-select" id="tax_label">
-                    <option value="IGST" {{ old('tax_label', 'IGST') == 'IGST' ? 'selected' : '' }}>IGST</option>
-                    <option value="GST" {{ old('tax_label') == 'GST' ? 'selected' : '' }}>GST</option>
+                    <option value="IGST" {{ old('tax_label', $prefillValue('tax_label', 'IGST')) == 'IGST' ? 'selected' : '' }}>IGST</option>
+                    <option value="GST" {{ old('tax_label', $prefillValue('tax_label')) == 'GST' ? 'selected' : '' }}>GST</option>
                   </select>
+                </div>
+                <div class="col-md-6">
+                  <label class="form-label">GST on Additional Charges</label>
+                  <input type="number" name="overall_tax_percent" class="form-control bg-light" value="18" readonly>
+                  <small class="text-muted">Fixed at 18% on all supported additional charges.</small>
                 </div>
               </div>
             </div>
@@ -332,36 +510,67 @@
                     <div class="row g-4">
                       <div class="col-md-12">
                         <label class="form-label required-label">Customer Name <span class="star">*</span></label>
-                        <input type="text" name="customer_name" class="form-control" value="{{ old('customer_name') }}"
+                        <input type="text" name="customer_name" class="form-control" value="{{ old('customer_name', $prefillValue('customer_name')) }}"
                           required>
                       </div>
                       <div class="col-md-6">
-                        <label class="form-label">Customer Phone</label>
+                        <label class="form-label required-label">Customer Phone <span class="star">*</span></label>
                         <input type="text" name="customer_phone" class="form-control"
-                          value="{{ old('customer_phone') }}">
+                          value="{{ old('customer_phone', $prefillValue('customer_phone')) }}" required>
                       </div>
                       <div class="col-md-6">
                         <label class="form-label">Customer Email</label>
                         <input type="email" name="customer_email" class="form-control"
-                          value="{{ old('customer_email') }}">
+                          value="{{ old('customer_email', $prefillValue('customer_email')) }}">
+                      </div>
+                      <div class="col-md-12">
+                        @include('admin.partials.dealer-selector', [
+                            'dealers' => $dealers ?? collect(),
+                            'dealerSelectorId' => 'proforma-create',
+                            'selectedDealerId' => old('dealer_id', $prefillValue('dealer_id')),
+                        ])
+                      </div>
+                      <div class="col-md-6">
+                        <label class="form-label">Marketing Person <span class="text-muted">(Sales Person on output)</span></label>
+                        <select name="marketing_person_id" class="form-select">
+                          <option value="">Select Marketing Person</option>
+                          @foreach ($marketingPeople ?? collect() as $person)
+                            <option value="{{ $person->id }}" @selected((string) old('marketing_person_id', $prefillValue('marketing_person_id')) === (string) $person->id)>
+                              {{ $person->name }} ({{ $person->employee_id }}){{ $person->team ? ' · '.$person->team : '' }}
+                            </option>
+                          @endforeach
+                        </select>
+                      </div>
+                      <div class="col-md-6">
+                        <label class="form-label">Lead Source</label>
+                        <input type="text" name="lead_source" class="form-control"
+                          value="{{ old('lead_source', $prefillValue('lead_source')) }}" placeholder="Facebook / Instagram / Google">
                       </div>
                       <div class="col-md-6">
                         <label class="form-label">GSTIN</label>
                         <input type="text" name="customer_gstin" class="form-control"
-                          value="{{ old('customer_gstin') }}">
+                          value="{{ old('customer_gstin', $prefillValue('customer_gstin')) }}">
                       </div>
                       <div class="col-md-6">
                         <label class="form-label">State</label>
                         <input type="text" name="customer_state" id="customer_state" class="form-control"
-                          value="{{ old('customer_state') }}">
+                          value="{{ old('customer_state', $prefillValue('customer_state')) }}">
                       </div>
                       <div class="col-md-12">
                         <label class="form-label">Billing Address</label>
-                        <textarea name="billing_address" class="form-control" rows="3">{{ old('billing_address') }}</textarea>
+                        <textarea name="billing_address" class="form-control" rows="3">{{ old('billing_address', $prefillValue('billing_address')) }}</textarea>
                       </div>
                       <div class="col-md-12">
                         <label class="form-label">Shipping Address</label>
-                        <textarea name="shipping_address" class="form-control" rows="3">{{ old('shipping_address') }}</textarea>
+                        <textarea name="shipping_address" class="form-control" rows="3">{{ old('shipping_address', $prefillValue('shipping_address')) }}</textarea>
+                      </div>
+                      <div class="col-md-12">
+                        <label class="form-label">Dispatch From Address</label>
+                        <textarea name="dispatch_from_address" class="form-control" rows="3" placeholder="Warehouse / branch address goods are sent from">{{ old('dispatch_from_address', $prefillValue('dispatch_from_address')) }}</textarea>
+                      </div>
+                      <div class="col-md-12">
+                        <label class="form-label">Dispatch To Address</label>
+                        <textarea name="dispatch_address" class="form-control" rows="3" placeholder="Delivery / destination address">{{ old('dispatch_address', $prefillValue('dispatch_address')) }}</textarea>
                       </div>
                     </div>
                   </div>
@@ -382,29 +591,26 @@
                       <div class="col-md-12">
                         <div class="highlight-box">
                           <h6>Default Bank Details</h6>
+                          <small class="text-muted d-block mb-2">Read only. Update these from Business Profile.</small>
                           <div class="row g-4">
                             <div class="col-md-12"><label>Bank Name</label><input type="text" name="bank_name"
-                                class="form-control" value="{{ old('bank_name', 'Axis') }}"></div>
+                                class="form-control" value="{{ auth()->user()->business?->bank_name }}" readonly></div>
                             <div class="col-md-12"><label>Account Name</label><input type="text"
                                 name="bank_account_name" class="form-control"
-                                value="{{ old('bank_account_name', 'NEXTGEN PRO KITCHEN SOLUTIONS PRIVATE LIMITED') }}">
+                                value="{{ auth()->user()->business?->bank_account_name }}" readonly>
                             </div>
                             <div class="col-md-6"><label>Account No</label><input type="text" name="bank_account_no"
-                                class="form-control" value="{{ old('bank_account_no', '925020009586482') }}"></div>
+                                class="form-control" value="{{ auth()->user()->business?->bank_account_number }}" readonly></div>
                             <div class="col-md-6"><label>IFSC</label><input type="text" name="bank_ifsc"
-                                class="form-control" value="{{ old('bank_ifsc', 'UTIB0006049') }}"></div>
+                                class="form-control" value="{{ auth()->user()->business?->bank_ifsc }}" readonly></div>
                             <div class="col-md-12"><label>UPI ID</label><input type="text" name="upi_id"
-                                class="form-control" value="{{ old('upi_id') }}"></div>
+                                class="form-control" value="{{ auth()->user()->business?->upi_id }}" readonly></div>
                           </div>
                         </div>
                       </div>
                       <div class="col-md-12">
                         <label>Notes</label>
-                        <textarea name="notes" class="form-control" rows="3">{{ old('notes') }}</textarea>
-                      </div>
-                      <div class="col-md-12">
-                        <label>Terms & Conditions</label>
-                        <textarea name="terms" class="form-control" rows="4">{{ old('terms') }}</textarea>
+                        <textarea name="notes" class="form-control" rows="3">{{ old('notes', $prefillValue('notes')) }}</textarea>
                       </div>
                     </div>
                   </div>
@@ -419,7 +625,7 @@
           <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-3">
             <div>
               <h5 class="mb-1">Proforma Items</h5>
-              <small class="text-body-secondary">Select product → all data auto-fills</small>
+              <small class="text-body-secondary">Select product â†’ all data auto-fills</small>
             </div>
             <button type="button" class="add-top-btn" id="add-row" title="Add Item">+</button>
           </div>
@@ -430,82 +636,164 @@
                 <thead>
                   <tr>
                     <th class="col-no">No</th>
-                    <th class="col-items">Items</th>
-                    <th class="col-qty">Qty &amp; Price (₹)</th>
+                    <th class="col-items">Items <span class="star">*</span></th>
+                    <th class="col-qty">Qty &amp; Price ({{ $currencySymbol }}) <span class="star">*</span></th>
                     <th class="col-discount">Discount % &amp; Taxable Value</th>
                     <th class="col-tax">Tax</th>
-                    <th class="col-amount">Amount (₹)</th>
+                    <th class="col-amount">Amount ({{ $currencySymbol }})</th>
                     <th class="col-action text-center">Action</th>
                   </tr>
                 </thead>
                 <tbody>
-                  <tr>
-                    <td class="row-no row-number">1</td>
+                  @foreach ($itemRows as $index => $item)
+                  @php
+                    $selectedProductId = (string) ($item['product_id'] ?? '');
+                    $selectedProduct = collect($branchProductsJson)->first(function ($product) use ($selectedProductId, $item) {
+                        if ($selectedProductId !== '' && (string) $product['id'] === $selectedProductId) {
+                            return true;
+                        }
+
+                        $model = strtoupper(trim((string) ($item['model_number'] ?? '')));
+
+                        return $model !== '' && strtoupper(trim((string) ($product['model_no'] ?? ''))) === $model;
+                    });
+                    if ($selectedProduct && $selectedProductId === '') {
+                        $selectedProductId = (string) $selectedProduct['id'];
+                    }
+                    $rowLineTotal = \App\Support\DocumentFormInput::lineAmount($item);
+                    $rowGrossAmount = round(max(1, (int) ($item['qty'] ?? 1)) * (float) ($item['unit_price'] ?? 0), 2);
+                  @endphp
+                  <tr data-line-amount="{{ number_format($rowGrossAmount, 2, '.', '') }}"
+                    data-discount-amount="{{ number_format((float) ($item['discount_amount'] ?? 0), 2, '.', '') }}"
+                    data-taxable-value="{{ number_format((float) ($item['taxable_value'] ?? 0), 2, '.', '') }}"
+                    data-tax-amount="{{ number_format((float) ($item['tax_amount'] ?? 0), 2, '.', '') }}"
+                    data-line-total="{{ number_format($rowLineTotal, 2, '.', '') }}">
+                    <td class="row-no row-number">{{ $index + 1 }}</td>
                     <td class="cell-pad">
                       <div class="item-title-wrap">
-                        <select name="items[0][product_id]" class="form-select product-select mb-2">
+                        <select name="items[{{ $index }}][product_id]" class="form-select product-select mb-2"
+                          data-saved-name="{{ $item['item_name'] ?? ($selectedProduct['name'] ?? '') }}">
                           <option value="">Select Product</option>
+                          @foreach ($branchProductsJson as $product)
+                            <option value="{{ $product['id'] }}"
+                              data-name="{{ $product['name'] }}"
+                              data-mrp="{{ $product['mrp'] ?? 0 }}"
+                              data-listing-price="{{ $product['listing_price'] ?? $product['sales_price'] ?? 0 }}"
+                              data-price="{{ $product['listing_price'] ?? $product['sales_price'] ?? 0 }}"
+                              data-dealer-price="{{ $product['dealer_price'] ?? 0 }}"
+                              data-reseller-price="{{ $product['reseller_price'] ?? 0 }}"
+                              data-price15="{{ $product['price_15'] ?? 0 }}"
+                              data-price20="{{ $product['price_20'] ?? 0 }}"
+                              data-price25="{{ $product['price_25'] ?? 0 }}"
+                              data-price30="{{ $product['price_30'] ?? 0 }}"
+                              data-price40="{{ $product['price_40'] ?? 0 }}"
+                              data-price50="{{ $product['price_50'] ?? 0 }}"
+                              data-price55="{{ $product['price_55'] ?? 0 }}"
+                              data-invoice-group="{{ $product['invoice_group'] ?? 'professional' }}"
+                              data-serialized="{{ !empty($product['is_serialized']) ? '1' : '0' }}"
+                              data-tax="{{ $product['tax_percent'] ?? 0 }}"
+                              data-hsn="{{ $product['hsn_sac_code'] ?? '' }}"
+                              data-model="{{ $product['model_no'] ?? '' }}"
+                              data-unit="{{ $product['unit_name'] ?? 'PCS' }}"
+                              data-stock="{{ $product['current_stock'] ?? 0 }}"
+                              @selected((string) $product['id'] === (string) $selectedProductId)>
+                              {{ $product['name'] }}@if (!empty($product['model_no'])) [{{ $product['model_no'] }}]@endif
+                            </option>
+                          @endforeach
+                          @if ($selectedProductId !== '' && collect($branchProductsJson)->firstWhere('id', (int) $selectedProductId) === null)
+                            <option value="{{ $selectedProductId }}" selected>{{ $item['item_name'] ?: 'Saved product' }}</option>
+                          @endif
                         </select>
-                        <input type="hidden" name="items[0][item_name]" class="item-name" value="">
-                        <div class="stock-badge stock-display">Stock: 0</div>
+                        <input type="hidden" name="items[{{ $index }}][item_name]" class="item-name" value="{{ $item['item_name'] ?? ($selectedProduct['name'] ?? '') }}">
+                        @php
+                          $selectedInvoiceGroup = strtolower((string) ($selectedProduct['invoice_group'] ?? ''));
+                          $selectedInvoiceGroupLabel = $selectedInvoiceGroup === 'domestic' ? 'Domestic' : ($selectedInvoiceGroup === 'professional' ? 'Professional' : '');
+                        @endphp
+                        <div class="item-badges">
+                          <div class="stock-badge stock-display">Stock: {{ (int) ($selectedProduct['current_stock'] ?? 0) }}</div>
+                          <div class="invoice-group-badge invoice-group-display {{ $selectedInvoiceGroupLabel === 'Domestic' ? 'is-domestic' : ($selectedInvoiceGroupLabel === 'Professional' ? 'is-professional' : 'd-none') }}">{{ $selectedInvoiceGroupLabel }}</div>
+                        </div>
                         <div class="item-meta-grid">
                           <div>
-                            <div class="meta-label">HSN</div><input type="text" name="items[0][hsn_code]"
-                              class="form-control hsn-code" placeholder="HSN">
+                            <div class="meta-label">HSN</div><input type="text" name="items[{{ $index }}][hsn_code]"
+                              class="form-control hsn-code" placeholder="HSN" value="{{ $item['hsn_code'] ?? '' }}">
                           </div>
                           <div>
-                            <div class="meta-label">Model No</div><input type="text" name="items[0][model_number]"
-                              class="form-control model-number" placeholder="Model No">
+                            <div class="meta-label">Model No</div><input type="text" name="items[{{ $index }}][model_number]"
+                              class="form-control model-number" placeholder="Model No" value="{{ $item['model_number'] ?? '' }}">
                           </div>
                           <div>
-                            <div class="meta-label">Lead Time (Days)</div><input type="text" name="items[0][lead_time]"
-                              class="form-control lead-time" placeholder="Ex: 7 days">
+                            <div class="meta-label">Lead Time (Days)</div><input type="text" name="items[{{ $index }}][lead_time]"
+                              class="form-control lead-time" placeholder="Ex: 7 days" autocomplete="off" value="{{ $item['lead_time'] ?? '' }}">
                           </div>
+                          <div><div class="meta-label">Serial Number(s)</div><input type="text" name="items[{{ $index }}][serial_numbers]" class="form-control serial-numbers" placeholder="Required if serialized" value="{{ $item['serial_numbers'] ?? '' }}"></div>
                         </div>
                       </div>
                     </td>
                     <td class="cell-pad">
                       <div class="inline-box">
-                        <input type="hidden" name="items[0][unit_name]" class="unit-name" value="PCS">
-                        <input type="number" step="1" min="1" name="items[0][qty]"
-                          class="form-control qty" value="1" required>
-                        <span class="unit-badge">PCS</span>
+                        <input type="hidden" name="items[{{ $index }}][unit_name]" class="unit-name" value="{{ $item['unit_name'] ?? 'PCS' }}">
+                        <input type="number" step="1" min="1" name="items[{{ $index }}][qty]"
+                          class="form-control qty" value="{{ $item['qty'] ?? 1 }}" required>
+                        <span class="unit-badge">{{ $item['unit_name'] ?? 'PCS' }}</span>
                       </div>
                       <div class="mt-2">
-                        <small class="text-muted">(₹) Price</small>
-                        <input type="number" step="0.01" min="0" name="items[0][unit_price]"
-                          class="form-control unit-price" value="0.00">
+                        <small class="text-muted">Price Type</small>
+                        <select name="items[{{ $index }}][price_type]" class="form-select price-type mb-2">
+                          <option value="mrp" @selected(($item['price_type'] ?? 'mrp') === 'mrp')>MRP</option>
+                          <option value="listing_price" @selected(($item['price_type'] ?? '') === 'listing_price')>Listing Price</option>
+                          <option value="dealer_price" @selected(($item['price_type'] ?? '') === 'dealer_price')>Dealer Price</option>
+                          <option value="reseller_price" @selected(($item['price_type'] ?? '') === 'reseller_price')>Reseller Price</option>
+                          <option value="price_15" @selected(($item['price_type'] ?? '') === 'price_15')>15% Rate</option>
+                          <option value="price_20" @selected(($item['price_type'] ?? '') === 'price_20')>20% Rate</option>
+                          <option value="price_25" @selected(($item['price_type'] ?? '') === 'price_25')>25% Rate</option>
+                          <option value="price_30" @selected(($item['price_type'] ?? '') === 'price_30')>30% Rate</option>
+                          <option value="price_40" @selected(($item['price_type'] ?? '') === 'price_40')>40% Rate</option>
+                          <option value="price_50" @selected(($item['price_type'] ?? '') === 'price_50')>50% Rate</option>
+                          <option value="price_55" @selected(($item['price_type'] ?? '') === 'price_55')>55% Rate</option>
+                        </select>
+                        <small class="text-muted">({{ $currencySymbol }}) Price</small>
+                        <input type="number" step="0.01" min="0" name="items[{{ $index }}][unit_price]"
+                          class="form-control unit-price" value="{{ $item['unit_price'] ?? 0 }}">
                       </div>
                     </td>
                     <td class="cell-pad">
-                      <input type="number" step="0.01" min="0" max="99"
-                        name="items[0][discount_percent]" class="form-control discount-percent" value="0"
-                        placeholder="%">
-                      <div class="mt-2">
-                        <small class="text-muted">Discount Amount</small>
-                        <input type="number" step="0.01" min="0" name="items[0][discount_amount]"
-                          class="form-control discount-amount" value="0">
+                      <div class="line-discount-fields">
+                        <input type="number" step="0.01" min="0" max="99"
+                          name="items[{{ $index }}][discount_percent]" class="form-control discount-percent" value="{{ $item['discount_percent'] ?? 0 }}"
+                          placeholder="%">
+                        <div class="mt-2">
+                          <small class="text-muted">Discount Amount</small>
+                          <input type="number" step="0.01" min="0" name="items[{{ $index }}][discount_amount]"
+                            class="form-control discount-amount" value="{{ $item['discount_amount'] ?? 0 }}">
+                        </div>
                       </div>
                       <div class="mt-2">
                         <small class="text-muted">Taxable Value</small>
-                        <input type="number" step="0.01" min="0" name="items[0][taxable_value]"
-                          class="form-control taxable-value" value="0">
+                        <input type="number" step="0.01" min="0" name="items[{{ $index }}][taxable_value]"
+                          class="form-control taxable-value" value="{{ $item['taxable_value'] ?? 0 }}" readonly>
                       </div>
                     </td>
                     <td class="cell-pad">
                       <div class="stack-field">
-                        <input type="hidden" name="items[0][tax_type]" class="tax-type"
-                          value="{{ old('tax_label', 'IGST') }}">
+                        <input type="hidden" name="items[{{ $index }}][tax_type]" class="tax-type"
+                          value="{{ $item['tax_type'] ?? old('tax_label', $prefillValue('tax_label', 'IGST')) }}">
                         <input type="number" step="1" min="0" max="100"
-                          name="items[0][tax_percent]" class="form-control tax-percent" value="0"
+                          name="items[{{ $index }}][tax_percent]" class="form-control tax-percent" value="{{ $item['tax_percent'] ?? 0 }}"
                           placeholder="Tax %">
                         <div class="tax-note">Tax Amt: <span class="tax-amount-display">0</span></div>
                       </div>
                     </td>
                     <td class="cell-pad">
                       <div class="inline-box">
-                        <span class="amount-prefix">₹</span>
-                        <input type="text" class="form-control line-total" value="0.00" readonly>
+                        <span class="amount-prefix">{{ $currencySymbol }}</span>
+                        <input type="text" class="form-control line-total" value="{{ number_format($rowLineTotal, 2, '.', '') }}" readonly>
+                      </div>
+                      <div class="mt-2">
+                        <small class="text-muted">Direct Total incl. GST</small>
+                        <input type="number" step="0.01" min="0" name="items[{{ $index }}][final_total]"
+                          class="form-control final-total" placeholder="Final total"
+                          value="{{ isset($item['final_total']) && (float) $item['final_total'] > 0 ? number_format((float) $item['final_total'], 2, '.', '') : '' }}">
                       </div>
                     </td>
                     <td class="cell-pad text-center">
@@ -514,40 +802,79 @@
                       </button>
                     </td>
                   </tr>
+                  @endforeach
                 </tbody>
               </table>
             </div>
 
             <div class="row mt-4">
-              <div class="col-lg-9">
+              <div class="col-lg-8">
                 <div class="add-bottom" id="add-row-bottom">+ Add Item</div>
               </div>
-              <div class="col-lg-3 mt-4 mt-lg-0">
+              <div class="col-lg-4 mt-4 mt-lg-0">
                 <div class="summary-card">
                   <table class="table mb-0">
                     <tr>
                       <th>Subtotal</th>
-                      <td class="text-end"><span id="subtotal">0.00</span></td>
+                      <td class="text-end"><span id="subtotal">{{ number_format((float) $prefillValue('subtotal', 0), 2, '.', '') }}</span></td>
                     </tr>
                     <tr>
-                      <th>Discount</th>
-                      <td class="text-end"><span id="discount_total">0.00</span></td>
+                      <th>Total Discount Amount</th>
+                      <td class="text-end"><span id="discount_total">{{ number_format((float) $prefillValue('discount_total', 0), 2, '.', '') }}</span></td>
                     </tr>
                     <tr>
                       <th>Taxable Total</th>
-                      <td class="text-end"><span id="taxable_total">0.00</span></td>
+                      <td class="text-end"><span id="taxable_total">{{ number_format(max((float) $prefillValue('subtotal', 0) - (float) $prefillValue('discount_total', 0), 0), 2, '.', '') }}</span></td>
                     </tr>
                     <tr>
                       <th>Tax Total</th>
-                      <td class="text-end"><span id="tax_total">0.00</span></td>
+                      <td class="text-end"><span id="tax_total">{{ number_format((float) $prefillValue('tax_total', 0), 2, '.', '') }}</span></td>
                     </tr>
                     <tr>
+                      <th>Installation Charges</th>
+                      <td><input type="number" step="0.01" min="0" name="installation_charge" id="installation_charge"
+                        class="form-control form-control-sm text-end additional-charge" value="{{ old('installation_charge', $prefillValue('installation_charge', 0)) }}"></td>
+                    </tr>
+                    <tr>
+                      <th>Transport Charges</th>
+                      <td><input type="number" step="0.01" min="0" name="transport_charge" id="transport_charge"
+                        class="form-control form-control-sm text-end additional-charge" value="{{ old('transport_charge', $prefillValue('transport_charge', 0)) }}"></td>
+                    </tr>
+                    <tr>
+                      <th>Courier Charge</th>
+                      <td>
+                        <input type="number" step="0.01" min="0" name="courier_charge" id="courier_charge"
+                          class="form-control form-control-sm text-end additional-charge" style="width:100%; min-width:0;"
+                          value="{{ old('courier_charge', $prefillValue('courier_charge', 0)) }}">
+                      </td>
+                    </tr>
+                    <tr>
+                      <th>Freight Charges</th>
+                      <td><input type="number" step="0.01" min="0" name="freight_charge" id="freight_charge"
+                        class="form-control form-control-sm text-end additional-charge" value="{{ old('freight_charge', $prefillValue('freight_charge', 0)) }}"></td>
+                    </tr>
+                    <tr>
+                      <th>Packing Charges</th>
+                      <td><input type="number" step="0.01" min="0" name="packing_charge" id="packing_charge"
+                        class="form-control form-control-sm text-end additional-charge" value="{{ old('packing_charge', $prefillValue('packing_charge', 0)) }}"></td>
+                    </tr>
+                    <tr><th>Wooden Packing</th><td><input type="number" step="0.01" min="0" name="wooden_packing_charge" id="wooden_packing_charge" class="form-control form-control-sm text-end additional-charge" value="{{ old('wooden_packing_charge', $prefillValue('wooden_packing_charge', 0)) }}"></td></tr>
+                    <tr class="cash-discount-field"><th>Cash Discount</th><td><input type="number" step="0.01" min="0" name="cash_discount" id="cash_discount" class="form-control form-control-sm text-end" value="{{ old('cash_discount', $prefillValue('cash_discount', 0)) }}"><small class="text-muted">Dealer / Reseller only</small></td></tr>
+                    <tr>
                       <th>Round Off</th>
-                      <td class="text-end"><span id="round_off">0.00</span></td>
+                      <td class="text-end"><span id="round_off">{{ number_format((float) $prefillValue('round_off', 0), 2, '.', '') }}</span></td>
                     </tr>
                     <tr>
                       <th>Grand Total</th>
-                      <td class="text-end fw-bold"><span id="grand_total">0.00</span></td>
+                      <td class="text-end fw-bold"><span id="grand_total">{{ number_format((float) $prefillValue('grand_total', 0), 2, '.', '') }}</span></td>
+                    </tr>
+                    <tr>
+                      <th>Received Amount</th>
+                      <td class="text-end"><span id="received_total">0.00</span></td>
+                    </tr>
+                    <tr>
+                      <th>Balance Amount</th>
+                      <td class="text-end fw-bold"><span id="balance_total">0.00</span></td>
                     </tr>
                   </table>
                 </div>
@@ -556,19 +883,48 @@
           </div>
         </div>
 
+        @include('admin.partials.invoice-payment-section', [
+          'paymentModeValue' => old('payment_mode', $prefillValue('payment_mode', 'CREDIT')),
+          'creditPeriodValue' => old('credit_period_days', $prefillValue('credit_period_days')),
+          'attachWarrantyValue' => old('attach_warranty_letter', $prefillValue('attach_warranty_letter', false)),
+          'loopId' => 'proforma',
+          'paidAmountValue' => old('paid_amount', $prefillValue('paid_amount', 0)),
+          'paymentTypeValue' => old('payment_type', $prefillValue('payment_type', 'advance')),
+          'leadTimeValue' => old('lead_time', $prefillValue('lead_time')),
+          'paymentDetailsValue' => old('payment_details', $prefillValue('payment_details')),
+        ])
+
+        @include('admin.partials.document-warranty-attachments', [
+          'warrantyDocument' => $editingProforma ?? null,
+          'loopId' => 'proforma',
+        ])
+
+        @include('admin.partials.document-terms-section', [
+          'termsValue' => old('terms', $prefillValue('terms')),
+        ])
+
         <div class="d-flex justify-content-end gap-2 mb-8">
           <a href="{{ route($rolePrefix . '.proforma.index', $routeParams) }}" class="btn btn-label-secondary">Cancel</a>
-          <button type="submit" class="btn btn-primary">Save Proforma Invoice</button>
+          <button type="submit" class="btn btn-primary">{{ $isEdit ? 'Update Proforma Invoice' : 'Save Proforma Invoice' }}</button>
         </div>
+        <script type="application/json" id="invoice-initial-items">@json(array_values($prefillItems))</script>
+        <script type="application/json" id="invoice-branch-products">@json($branchProductsJson)</script>
       </form>
+
+      @if ($isEdit)
+        @include('admin.partials.document-edit-log', [
+          'editLogs' => $editLogs ?? collect(),
+        ])
+      @endif
     </div>
   </div>
 @endsection
 
 @section('page-script')
-  <!-- Same modern JS as Invoice create (only product dropdown, hidden item_name) -->
+  @include('admin.partials.invoice-mrp-pricing-script')
+  <!-- Retained only as a migration reference; the branch-aware implementation below is active. -->
   <script>
-    document.addEventListener('DOMContentLoaded', function() {
+    document.addEventListener('legacy-proforma-script-disabled', function() {
       let rowIndex = 1;
       const form = document.getElementById('proformaForm');
 
@@ -596,6 +952,25 @@
         return document.querySelector('#tax_label')?.value || 'IGST';
       }
 
+      function selectedPartyType() {
+        return document.querySelector('.dealer-id')?.selectedOptions?.[0]?.dataset?.partyType || '';
+      }
+
+      function selectedPrice(option, row = null) {
+        const priceType = row?.querySelector('.price-type')?.value || 'listing_price';
+        return num({
+          mrp: option?.dataset?.mrp,
+          listing_price: option?.dataset?.listingPrice || option?.dataset?.price,
+          dealer_price: option?.dataset?.dealerPrice,
+          reseller_price: option?.dataset?.resellerPrice,
+          price_15: option?.dataset?.price15,
+          price_20: option?.dataset?.price20,
+          price_25: option?.dataset?.price25,
+          price_30: option?.dataset?.price30,
+          price_40: option?.dataset?.price40,
+        }[priceType] || 0);
+      }
+
       function renumberRows() {
         document.querySelectorAll('#items-table tbody tr').forEach((row, i) => {
           row.querySelector('.row-number').textContent = i + 1;
@@ -618,10 +993,10 @@
         const taxAmount = taxableValue * taxPercent / 100;
         const lineTotal = taxableValue + taxAmount;
 
-        row.querySelector('.discount-percent').value = intFmt(discPercent);
-        row.querySelector('.taxable-value').value = intFmt(taxableValue);
-        row.querySelector('.tax-percent').value = intFmt(taxPercent);
-        row.querySelector('.tax-amount-display').textContent = intFmt(taxAmount);
+        row.querySelector('.discount-percent').value = fmt(discPercent);
+        row.querySelector('.taxable-value').value = fmt(taxableValue);
+        row.querySelector('.tax-percent').value = fmt(taxPercent);
+        row.querySelector('.tax-amount-display').textContent = fmt(taxAmount);
         row.querySelector('.line-total').value = fmt(lineTotal);
       }
 
@@ -642,10 +1017,10 @@
         const taxAmount = finalTaxable * taxPercent / 100;
         const lineTotal = finalTaxable + taxAmount;
 
-        row.querySelector('.discount-percent').value = intFmt(discPercent);
-        row.querySelector('.taxable-value').value = intFmt(finalTaxable);
-        row.querySelector('.tax-percent').value = intFmt(taxPercent);
-        row.querySelector('.tax-amount-display').textContent = intFmt(taxAmount);
+        row.querySelector('.discount-percent').value = fmt(discPercent);
+        row.querySelector('.taxable-value').value = fmt(finalTaxable);
+        row.querySelector('.tax-percent').value = fmt(taxPercent);
+        row.querySelector('.tax-amount-display').textContent = fmt(taxAmount);
         row.querySelector('.line-total').value = fmt(lineTotal);
       }
 
@@ -680,11 +1055,17 @@
           grandTotal += lineTotal;
         });
 
+        const courierCharge = Math.max(0, num(document.getElementById('courier_charge')?.value || 0));
+        const rawWithCourier = grandTotal + courierCharge;
+        const roundedGrandTotal = Math.round(rawWithCourier);
+        const roundOff = roundedGrandTotal - rawWithCourier;
+
         document.getElementById('subtotal').textContent = fmt(subtotal);
         document.getElementById('discount_total').textContent = fmt(discountTotal);
         document.getElementById('taxable_total').textContent = fmt(taxableTotal);
         document.getElementById('tax_total').textContent = fmt(taxTotal);
-        document.getElementById('grand_total').textContent = fmt(grandTotal);
+        document.getElementById('round_off').textContent = fmt(roundOff);
+        document.getElementById('grand_total').textContent = fmt(roundedGrandTotal);
       }
 
       function addRow() {
@@ -698,7 +1079,7 @@
               <select name="items[${rowIndex}][product_id]" class="form-select product-select mb-2">
                 <option value="">Select Product</option>
                 @foreach ($products as $product)
-                  <option value="{{ $product->id }}" data-name="{{ $product->name }}" data-price="{{ $product->sales_price ?? 0 }}" data-tax="{{ $product->tax_percent ?? 0 }}" data-hsn="{{ $product->hsn_sac_code ?? '' }}" data-model="{{ $product->model_no ?? '' }}">
+                  <option value="{{ $product->id }}" data-name="{{ $product->name }}" data-price="{{ $product->sales_price ?? 0 }}" data-dealer-price="{{ $product->dealer_price ?? 0 }}" data-reseller-price="{{ $product->reseller_price ?? 0 }}" data-price15="{{ $product->price_15 ?? 0 }}" data-price20="{{ $product->price_20 ?? 0 }}" data-price25="{{ $product->price_25 ?? 0 }}" data-price30="{{ $product->price_30 ?? 0 }}" data-price40="{{ $product->price_40 ?? 0 }}" data-price50="{{ $product->price_50 ?? 0 }}" data-price55="{{ $product->price_55 ?? 0 }}" data-invoice-group="{{ $product->invoice_group ?? 'professional' }}" data-serialized="{{ $product->is_serialized ? 1 : 0 }}" data-tax="{{ $product->tax_percent ?? 0 }}" data-hsn="{{ $product->hsn_sac_code ?? '' }}" data-model="{{ $product->model_no ?? '' }}">
                     {{ $product->name }}
                   </option>
                 @endforeach
@@ -716,27 +1097,32 @@
               <span class="unit-badge">PCS</span>
             </div>
             <div class="mt-2">
-              <small class="text-muted">(₹) Price</small>
-              <input type="number" step="0.01" min="0" name="items[${rowIndex}][unit_price]" class="form-control unit-price" value="0.00">
+              <small class="text-muted">Price Type</small>
+              <select name="items[${rowIndex}][price_type]" class="form-select price-type mb-2">
+                <option value="mrp" selected>MRP</option><option value="listing_price">Listing Price</option>
+                <option value="dealer_price">Dealer Price</option><option value="reseller_price">Reseller Price</option>
+              </select>
+              <small class="text-muted">({{ $currencySymbol }}) Price</small>
+              <input type="number" step="0.01" min="0" name="items[${rowIndex}][unit_price]" class="form-control unit-price" value="0.00" readonly>
             </div>
           </td>
           <td class="cell-pad">
-            <input type="number" step="1" min="0" max="99" name="items[${rowIndex}][discount_percent]" class="form-control discount-percent" value="0" placeholder="%">
+            <input type="number" step="0.01" min="0" max="99" name="items[${rowIndex}][discount_percent]" class="form-control discount-percent" value="0" placeholder="%">
             <div class="mt-2">
               <small class="text-muted">Taxable Value</small>
-              <input type="number" step="1" min="0" name="items[${rowIndex}][taxable_value]" class="form-control taxable-value" value="0">
+              <input type="number" step="1" min="0" name="items[${rowIndex}][taxable_value]" class="form-control taxable-value" value="0" readonly>
             </div>
           </td>
           <td class="cell-pad">
             <div class="stack-field">
               <input type="hidden" name="items[${rowIndex}][tax_type]" class="tax-type" value="${currentTaxLabel()}">
-              <input type="number" step="1" min="0" max="100" name="items[${rowIndex}][tax_percent]" class="form-control tax-percent" value="0" placeholder="Tax %">
+              <input type="number" step="0.01" min="0" max="100" name="items[${rowIndex}][tax_percent]" class="form-control tax-percent" value="0" placeholder="Tax %">
               <div class="tax-note">Tax Amt: <span class="tax-amount-display">0</span></div>
             </div>
           </td>
           <td class="cell-pad">
             <div class="inline-box">
-              <span class="amount-prefix">₹</span>
+              <span class="amount-prefix">{{ $currencySymbol }}</span>
               <input type="text" class="form-control line-total" value="0.00" readonly>
             </div>
           </td>
@@ -758,8 +1144,8 @@
           const row = e.target.closest('tr');
           const opt = e.target.selectedOptions[0];
           row.querySelector('.item-name').value = opt.dataset.name || '';
-          row.querySelector('.unit-price').value = fmt(opt.dataset.price || 0);
-          row.querySelector('.tax-percent').value = intFmt(opt.dataset.tax || 0);
+          row.querySelector('.unit-price').value = fmt(selectedPrice(opt, row));
+          row.querySelector('.tax-percent').value = fmt(opt.dataset.tax || 0);
           row.querySelector('.hsn-code').value = opt.dataset.hsn || '';
           row.querySelector('.model-number').value = opt.dataset.model || '';
           recalcRow(row, 'discount');
@@ -767,6 +1153,11 @@
       });
 
       document.addEventListener('input', function(e) {
+        if (e.target.id === 'courier_charge') {
+          calculateTotals();
+          return;
+        }
+
         const row = e.target.closest('tr');
         if (!row) return;
         if (['qty', 'unit-price', 'discount-percent', 'tax-percent'].some(cls => e.target.classList.contains(
@@ -813,33 +1204,184 @@
     });
   </script>
   <script>
-    window.addEventListener('load', function() {
+    window.__invoiceFormData = {
+      products: @json($branchProductsJson ?? []),
+      items: @json(array_values($prefillItems ?? [])),
+    };
+
+    function bootProformaForm() {
+      if (window.__proformaFormBooted) return;
       const form = document.getElementById('proformaForm');
-      const branchSelect = document.getElementById('branch_id');
-      const taxSelect = document.getElementById('tax_label');
       const tbody = document.querySelector('#items-table tbody');
       if (!form || !tbody) return;
+      window.__proformaFormBooted = true;
+      const branchSelect = document.getElementById('branch_id');
+      const taxSelect = document.getElementById('tax_label');
+      const courierInput = document.getElementById('courier_charge');
+      const customerLookupUrl = @json(route($rolePrefix . '.invoices.customer-lookup', $routeParams));
+      const paymentModeSelect = form.querySelector('[name="payment_mode"]');
+      const paidAmountInput = form.querySelector('[name="paid_amount"]');
 
       let rowIndex = tbody.querySelectorAll('tr').length;
-      let branchProducts = @json($branchProductsJson ?? []);
+      let restoring = false;
+      let branchProducts = [];
+      let initialItems = [];
+      try {
+        branchProducts = Array.isArray(window.__invoiceFormData?.products)
+          ? window.__invoiceFormData.products
+          : JSON.parse(document.getElementById('invoice-branch-products')?.textContent || '[]');
+      } catch (error) {
+        branchProducts = [];
+      }
+      try {
+        initialItems = Array.isArray(window.__invoiceFormData?.items)
+          ? window.__invoiceFormData.items
+          : JSON.parse(document.getElementById('invoice-initial-items')?.textContent || '[]');
+      } catch (error) {
+        initialItems = [];
+      }
+      if (!Array.isArray(branchProducts)) branchProducts = Object.values(branchProducts || {});
+      if (!Array.isArray(initialItems)) initialItems = Object.values(initialItems || {});
+      const hasInitialItems = initialItems.length > 0;
       let isConfirmingSubmit = false;
       let isSubmitting = false;
 
       const num = value => {
-        const parsed = parseFloat(value);
+        const parsed = parseFloat(String(value ?? '').replace(/,/g, ''));
         return Number.isNaN(parsed) ? 0 : parsed;
       };
       const qtyVal = value => {
         const parsed = parseInt(value, 10);
         return Number.isNaN(parsed) || parsed < 1 ? 1 : parsed;
       };
-      const money = value => num(value).toFixed(2);
+      const round2 = value => Math.round((num(value) + Number.EPSILON) * 100) / 100;
+      const money = value => round2(value).toFixed(2).replace(/\.00$/, '');
+      const isCreditMode = () => String(paymentModeSelect?.value || '').toUpperCase() === 'CREDIT';
+      const receivedAmount = () => {
+        return Math.max(0, num(String(paidAmountInput?.value ?? '').replace(/[^0-9.-]/g, '')));
+      };
+      const normalizePaymentSubmission = () => {
+        const amount = receivedAmount();
+        const creditConfirmation = document.getElementById('confirm_credit_invoice');
+
+        if (amount > 0 && creditConfirmation) creditConfirmation.value = '0';
+        if (paidAmountInput) paidAmountInput.value = isCreditMode() ? '0.00' : money(amount);
+
+        return amount;
+      };
       const percentVal = (value, max = 100) => Math.min(Math.max(num(value), 0), max);
       const currentTaxLabel = () => taxSelect?.value || 'IGST';
+      const selectedPartyType = () => document.querySelector('.dealer-id')?.selectedOptions?.[0]?.dataset?.partyType || '';
+      let customerAllottedPriceType = '';
+      const itemsTable = document.getElementById('items-table');
+      const defaultPriceType = () => PosInvoicePricing.defaultPriceType(selectedPartyType(), customerAllottedPriceType);
+      const applyDefaultPriceType = row => {
+        const select = row?.querySelector('.price-type');
+        if (select) select.value = defaultPriceType();
+      };
+      const applyProductPricing = (row, option, resetCustomerDiscount = true) => {
+        PosInvoicePricing.applyToRow(row, option, {
+          partyType: selectedPartyType(),
+          customerAllottedPriceType,
+          resetCustomerDiscount,
+          preserveCustomTaxable: String(row?.dataset?.customTaxable || '') === '1',
+        });
+        PosInvoicePricing.syncLineDiscountVisibility(itemsTable);
+      };
+      const rowQty = (row) => qtyVal(row?.querySelector('.qty')?.value);
+      const rememberRowQty = (row, qty = null) => {
+        if (!row) return;
+        row.dataset.lastQty = String(qty ?? rowQty(row));
+      };
+      const markCustomTaxable = (row, enabled = true) => {
+        if (!row) return;
+        if (enabled) row.dataset.customTaxable = '1';
+        else delete row.dataset.customTaxable;
+      };
+      const hasManualFinalTotal = (row) => {
+        const value = row?.querySelector('.final-total')?.value;
+        return value !== undefined && value !== null && String(value).trim() !== '' && num(value) > 0;
+      };
+      const scaleMoneyByQty = (value, oldQty, newQty) => {
+        const fromQty = Math.max(1, qtyVal(oldQty));
+        const toQty = Math.max(1, qtyVal(newQty));
+        return round2((num(value) / fromQty) * toQty);
+      };
+      const selectedPrice = (option, row = null) => {
+        const priceType = row?.querySelector('.price-type')?.value || 'listing_price';
+        const product = branchProducts.find(item => String(item.id) === String(option?.value));
+        const prices = product ? {
+          mrp: product.mrp,
+          listing_price: product.listing_price ?? product.sales_price,
+          dealer_price: product.dealer_price,
+          reseller_price: product.reseller_price,
+          price_15: product.price_15,
+          price_20: product.price_20,
+          price_25: product.price_25,
+          price_30: product.price_30,
+          price_40: product.price_40,
+          price_50: product.price_50,
+          price_55: product.price_55,
+        } : {
+          mrp: option?.dataset?.mrp,
+          listing_price: option?.dataset?.listingPrice ?? option?.dataset?.price,
+          dealer_price: option?.dataset?.dealerPrice,
+          reseller_price: option?.dataset?.resellerPrice,
+          price_15: option?.dataset?.price15,
+          price_20: option?.dataset?.price20,
+          price_25: option?.dataset?.price25,
+          price_30: option?.dataset?.price30,
+          price_40: option?.dataset?.price40,
+          price_50: option?.dataset?.price50,
+          price_55: option?.dataset?.price55,
+        };
+
+        return num(prices[priceType] ?? 0);
+      };
       const isTamilNaduState = state => {
         const value = String(state || '').trim().toUpperCase().replace(/\s+/g, ' ');
         return value === 'TN' || value === 'TAMILNADU' || value.includes('TAMIL NADU');
       };
+
+      function fillInput(name, value) {
+        const input = form.querySelector(`[name="${name}"]`);
+        if (input && value !== undefined && value !== null && value !== '') input.value = value;
+      }
+
+      async function lookupCustomerByPhone() {
+        const phone = String(form.querySelector('[name="customer_phone"]')?.value || '').trim();
+        if (!phone) return;
+
+        const response = await fetch(`${customerLookupUrl}?phone=${encodeURIComponent(phone)}`, {
+          headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' }
+        });
+
+        if (!response.ok) return;
+
+        const data = await response.json();
+        if (!data?.found || !data.customer) return;
+
+        const customer = data.customer;
+        fillInput('customer_id', customer.id);
+        fillInput('customer_name', customer.company_name || customer.name);
+        fillInput('customer_email', customer.email);
+        fillInput('customer_gstin', customer.gstin);
+        fillInput('customer_pan', customer.pan);
+        fillInput('customer_state', customer.state);
+        fillInput('billing_address', customer.billing_address);
+        fillInput('shipping_address', customer.shipping_address);
+        fillInput('sales_person_name', customer.sales_person_name);
+        fillInput('marketing_person_name', customer.marketing_person_name);
+        if (!selectedPartyType()) {
+          customerAllottedPriceType = customer.allotted_price_type || '';
+          tbody.querySelectorAll('tr').forEach(row => {
+            applyDefaultPriceType(row);
+            const option = row.querySelector('.product-select')?.selectedOptions?.[0];
+            if (option?.value) fillRowFromSelectedProduct(row, option);
+          });
+        }
+        form.querySelector('[name="customer_state"]')?.dispatchEvent(new Event('change', { bubbles: true }));
+      }
 
       function lockSubmitButtons() {
         form.querySelectorAll('button[type="submit"]').forEach(button => {
@@ -856,12 +1398,15 @@
           '.hsn-code': 'hsn_code',
           '.model-number': 'model_number',
           '.lead-time': 'lead_time',
+          '.serial-numbers': 'serial_numbers',
           '.unit-name': 'unit_name',
+          '.price-type': 'price_type',
           '.qty': 'qty',
           '.unit-price': 'unit_price',
           '.discount-percent': 'discount_percent',
           '.discount-amount': 'discount_amount',
           '.taxable-value': 'taxable_value',
+          '.final-total': 'final_total',
           '.tax-type': 'tax_type',
           '.tax-percent': 'tax_percent'
         };
@@ -897,7 +1442,14 @@
           html += `
             <option value="${product.id}"
               data-name="${escapeHtml(product.name || '')}"
-              data-price="${product.sales_price || 0}"
+              data-mrp="${product.mrp || 0}"
+              data-listing-price="${product.listing_price || product.sales_price || 0}"
+              data-price="${product.listing_price || product.sales_price || 0}"
+              data-dealer-price="${product.dealer_price || 0}"
+              data-reseller-price="${product.reseller_price || 0}"
+              data-price15="${product.price_15 || 0}" data-price20="${product.price_20 || 0}" data-price25="${product.price_25 || 0}" data-price30="${product.price_30 || 0}" data-price40="${product.price_40 || 0}"
+              data-price50="${product.price_50 || 0}" data-price55="${product.price_55 || 0}"
+              data-invoice-group="${escapeHtml(product.invoice_group || 'professional')}" data-serialized="${product.is_serialized ? '1' : '0'}"
               data-tax="${product.tax_percent || 0}"
               data-hsn="${escapeHtml(product.hsn_sac_code || '')}"
               data-model="${escapeHtml(product.model_no || '')}"
@@ -909,7 +1461,15 @@
           `;
         });
 
+        if (selectedId && !branchProducts.some(product => String(product.id) === String(selectedId))) {
+          html += `<option value="${escapeHtml(String(selectedId))}" selected>${escapeHtml(select.dataset.savedName || 'Saved product')}</option>`;
+        }
+
         select.innerHTML = html;
+
+        if (selectedId) {
+          select.value = String(selectedId);
+        }
       }
 
       function fillAllProductSelects() {
@@ -939,6 +1499,26 @@
         const qty = num(stockQty);
         badge.className = stockBadgeClass(qty);
         badge.textContent = `Stock: ${Math.round(qty)}`;
+        const option = row.querySelector('.product-select')?.selectedOptions?.[0];
+        updateInvoiceGroupDisplay(row, option?.value ? (option.dataset?.invoiceGroup || '') : '');
+      }
+
+      function invoiceGroupLabel(group) {
+        const value = String(group || '').trim().toLowerCase();
+        if (value === 'domestic') return 'Domestic';
+        if (value === 'professional') return 'Professional';
+        return '';
+      }
+
+      function updateInvoiceGroupDisplay(row, group) {
+        const badge = row.querySelector('.invoice-group-display');
+        if (!badge) return;
+
+        const label = invoiceGroupLabel(group);
+        badge.textContent = label;
+        badge.className = 'invoice-group-badge invoice-group-display ' + (
+          label === 'Domestic' ? 'is-domestic' : label === 'Professional' ? 'is-professional' : 'd-none'
+        );
       }
 
       function setTaxNote(row, taxPercent, taxAmount) {
@@ -960,15 +1540,124 @@
         row.dataset.lineTotal = money(values.lineTotal);
       }
 
+      function taxValuesForRow(row, netAmount, taxPercent) {
+        const group = String(row.dataset.invoiceGroup || row.querySelector('.product-select')?.selectedOptions?.[0]?.dataset?.invoiceGroup || 'professional').toLowerCase();
+        if (group === 'domestic') {
+          const taxableValue = taxPercent > 0
+            ? round2((netAmount * 100) / (100 + taxPercent))
+            : round2(netAmount);
+          return {
+            taxableValue,
+            taxAmount: round2(Math.max(0, netAmount - taxableValue)),
+            lineTotal: round2(netAmount),
+          };
+        }
+
+        const taxableValue = round2(netAmount);
+        const taxAmount = round2((taxableValue * taxPercent) / 100);
+        return { taxableValue, taxAmount, lineTotal: round2(taxableValue + taxAmount) };
+      }
+
       function fillRowFromSelectedProduct(row, option) {
         row.querySelector('.item-name').value = option?.dataset?.name || '';
-        row.querySelector('.unit-price').value = Number(option?.dataset?.price || 0);
+        applyProductPricing(row, option);
         row.querySelector('.tax-percent').value = Number(option?.dataset?.tax || 0);
         row.querySelector('.hsn-code').value = option?.dataset?.hsn || '';
         row.querySelector('.model-number').value = option?.dataset?.model || '';
         setUnitDetails(row, option?.dataset?.unit || 'PCS');
         updateStockDisplay(row, option?.dataset?.stock || 0);
-        recalcRow(row, 'percent');
+        markCustomTaxable(row, false);
+        const finalTotalInput = row.querySelector('.final-total');
+        if (finalTotalInput) finalTotalInput.value = '';
+        rememberRowQty(row);
+        recalcRow(row, 'taxable');
+      }
+
+      function restoreRecalcSource(item) {
+        if (num(item?.taxable_value) > 0) {
+          return 'taxable';
+        }
+        if (num(item?.discount_amount) > 0) {
+          return 'discount_amount';
+        }
+
+        return 'percent';
+      }
+
+      function resolveSavedProductId(item) {
+        if (item?.product_id) return item.product_id;
+        const product = findProductByModel(item?.model_number);
+        return product?.id || '';
+      }
+
+      function applyItemToRow(row, item) {
+        const select = row.querySelector('.product-select');
+        const productId = resolveSavedProductId(item);
+        renderProductOptions(select, productId);
+        if (select && productId) select.value = String(productId);
+
+        const option = select?.selectedOptions?.[0];
+        if (row.querySelector('.item-name')) row.querySelector('.item-name').value = item.item_name || option?.dataset?.name || '';
+        if (row.querySelector('.hsn-code')) row.querySelector('.hsn-code').value = item.hsn_code || option?.dataset?.hsn || '';
+        if (row.querySelector('.model-number')) row.querySelector('.model-number').value = item.model_number || option?.dataset?.model || '';
+        if (row.querySelector('.lead-time')) row.querySelector('.lead-time').value = item.lead_time ?? '';
+        if (row.querySelector('.serial-numbers')) row.querySelector('.serial-numbers').value = item.serial_numbers || '';
+        if (row.querySelector('.qty')) row.querySelector('.qty').value = item.qty || 1;
+        if (row.querySelector('.price-type')) row.querySelector('.price-type').value = item.price_type || defaultPriceType();
+        if (row.querySelector('.unit-price')) row.querySelector('.unit-price').value = money(item.unit_price ?? item.rate ?? 0);
+        if (row.querySelector('.discount-percent')) row.querySelector('.discount-percent').value = money(item.discount_percent ?? 0);
+        if (row.querySelector('.discount-amount')) row.querySelector('.discount-amount').value = money(item.discount_amount ?? 0);
+        if (row.querySelector('.taxable-value')) row.querySelector('.taxable-value').value = money(item.taxable_value ?? 0);
+        if (row.querySelector('.tax-type')) row.querySelector('.tax-type').value = item.tax_type || currentTaxLabel();
+        if (row.querySelector('.tax-percent')) row.querySelector('.tax-percent').value = money(item.tax_percent ?? option?.dataset?.tax ?? 0);
+        const finalTotalInput = row.querySelector('.final-total');
+        if (finalTotalInput) {
+          const finalTotal = item.final_total;
+          finalTotalInput.value = (finalTotal !== undefined && finalTotal !== null && String(finalTotal).trim() !== '' && num(finalTotal) > 0)
+            ? money(finalTotal)
+            : '';
+        }
+
+        setUnitDetails(row, item.unit_name || option?.dataset?.unit || 'PCS');
+        updateStockDisplay(row, option?.dataset?.stock || 0);
+        rememberRowQty(row, item.qty || 1);
+        if (num(item.taxable_value) > 0 || num(item.final_total) > 0) {
+          markCustomTaxable(row, true);
+        }
+        recalcRow(row, restoreRecalcSource(item));
+      }
+
+      function applyInitialItems() {
+        if (!hasInitialItems) return;
+
+        while (tbody.querySelectorAll('tr').length < initialItems.length) {
+          addRow();
+        }
+
+        tbody.querySelectorAll('tr').forEach((row, index) => {
+          const item = initialItems[index];
+          if (item) applyItemToRow(row, item);
+        });
+
+        syncRowFieldNames();
+        renumberRows();
+        calculateTotals();
+      }
+
+      function findProductByModel(modelNumber) {
+        const normalized = String(modelNumber || '').trim().toUpperCase();
+        if (!normalized) return null;
+
+        return branchProducts.find(product => String(product.model_no || '').trim().toUpperCase() === normalized) || null;
+      }
+
+      function fillRowFromModel(row) {
+        const product = findProductByModel(row.querySelector('.model-number')?.value);
+        if (!product) return;
+
+        const select = row.querySelector('.product-select');
+        renderProductOptions(select, product.id);
+        fillRowFromSelectedProduct(row, select?.selectedOptions?.[0]);
       }
 
       async function loadBranchProducts(branchId) {
@@ -978,7 +1667,7 @@
           return;
         }
 
-        const response = await fetch(`{{ route($rolePrefix . '.invoices.branch-products') }}?branch_id=${branchId}`, {
+        const response = await fetch(`{{ route($rolePrefix . '.invoices.branch-products', $rolePrefix === 'admin' ? [] : ['branch' => request()->route('branch') ?: ($selectedBranchId ?? null)]) }}?branch_id=${branchId}`, {
           method: 'GET',
           headers: {
             'X-Requested-With': 'XMLHttpRequest',
@@ -1008,14 +1697,13 @@
         const lineTotalInput = row.querySelector('.line-total');
 
         const qty = qtyVal(qtyInput?.value);
-        const rate = num(row.querySelector('.unit-price')?.value);
-        const amount = qty * rate;
+        const rate = round2(row.querySelector('.unit-price')?.value);
+        const amount = round2(qty * rate);
         const discountPercent = percentVal(discountPercentInput?.value, 99);
-        const discountAmount = (amount * discountPercent) / 100;
-        const taxableValue = Math.max(0, amount - discountAmount);
+        const discountAmount = Math.min(amount, round2((amount * discountPercent) / 100));
+        const netAmount = round2(Math.max(0, amount - discountAmount));
         const taxPercent = percentVal(taxPercentInput?.value, 100);
-        const taxAmount = (taxableValue * taxPercent) / 100;
-        const lineTotal = taxableValue + taxAmount;
+        const { taxableValue, taxAmount, lineTotal } = taxValuesForRow(row, netAmount, taxPercent);
 
         setComputedRowValues(row, {
           amount,
@@ -1042,16 +1730,15 @@
         const lineTotalInput = row.querySelector('.line-total');
 
         const qty = qtyVal(qtyInput?.value);
-        const rate = num(row.querySelector('.unit-price')?.value);
-        const amount = qty * rate;
-        let discountAmount = num(discountAmountInput?.value);
+        const rate = round2(row.querySelector('.unit-price')?.value);
+        const amount = round2(qty * rate);
+        let discountAmount = round2(discountAmountInput?.value);
         if (discountAmount > amount) discountAmount = amount;
 
-        const discountPercent = amount > 0 ? (discountAmount / amount) * 100 : 0;
-        const taxableValue = Math.max(0, amount - discountAmount);
+        const discountPercent = amount > 0 ? round2((discountAmount / amount) * 100) : 0;
+        const netAmount = round2(Math.max(0, amount - discountAmount));
         const taxPercent = percentVal(taxPercentInput?.value, 100);
-        const taxAmount = (taxableValue * taxPercent) / 100;
-        const lineTotal = taxableValue + taxAmount;
+        const { taxableValue, taxAmount, lineTotal } = taxValuesForRow(row, netAmount, taxPercent);
 
         setComputedRowValues(row, {
           amount,
@@ -1070,41 +1757,7 @@
       }
 
       function recalcFromTaxable(row) {
-        const qtyInput = row.querySelector('.qty');
-        const discountPercentInput = row.querySelector('.discount-percent');
-        const discountAmountInput = row.querySelector('.discount-amount');
-        const taxableValueInput = row.querySelector('.taxable-value');
-        const taxPercentInput = row.querySelector('.tax-percent');
-        const lineTotalInput = row.querySelector('.line-total');
-
-        const qty = qtyVal(qtyInput?.value);
-        const rate = num(row.querySelector('.unit-price')?.value);
-        const amount = qty * rate;
-        let taxableValue = num(taxableValueInput?.value);
-
-        if (taxableValue > amount) taxableValue = amount;
-        if (taxableValue < 0) taxableValue = 0;
-
-        const discountAmount = Math.max(0, amount - taxableValue);
-        const discountPercent = amount > 0 ? (discountAmount / amount) * 100 : 0;
-        const taxPercent = percentVal(taxPercentInput?.value, 100);
-        const taxAmount = (taxableValue * taxPercent) / 100;
-        const lineTotal = taxableValue + taxAmount;
-
-        setComputedRowValues(row, {
-          amount,
-          discountAmount,
-          taxableValue,
-          taxAmount,
-          lineTotal,
-        });
-        setFieldValue(qtyInput, qty);
-        setFieldValue(discountPercentInput, money(discountPercent));
-        setFieldValue(discountAmountInput, money(discountAmount));
-        setFieldValue(taxableValueInput, money(taxableValue));
-        setFieldValue(taxPercentInput, money(taxPercent));
-        setTaxNote(row, taxPercent, taxAmount);
-        if (lineTotalInput) lineTotalInput.value = money(lineTotal);
+        recalcFromPercent(row);
       }
 
       function recalcRow(row, source = 'percent') {
@@ -1112,11 +1765,66 @@
           recalcFromDiscountAmount(row);
         } else if (source === 'taxable') {
           recalcFromTaxable(row);
+        } else if (source === 'final') {
+          applyFinalTotal(row);
+          return;
         } else {
           recalcFromPercent(row);
         }
 
         calculateTotals();
+      }
+
+      function applyFinalTotal(row) {
+        const finalInput = row.querySelector('.final-total');
+        if (!hasManualFinalTotal(row)) return false;
+
+        const qty = rowQty(row);
+        const rate = round2(row.querySelector('.unit-price')?.value);
+        const amount = round2(qty * rate);
+        const taxPercent = percentVal(row.querySelector('.tax-percent')?.value, 100);
+        const enteredFinal = round2(finalInput.value);
+        const group = String(row.dataset.invoiceGroup || row.querySelector('.product-select')?.selectedOptions?.[0]?.dataset?.invoiceGroup || 'professional').toLowerCase();
+        const maximumFinal = group === 'domestic'
+          ? amount
+          : round2(amount + (amount * taxPercent / 100));
+        const finalTotal = amount > 0 ? Math.min(enteredFinal, maximumFinal) : enteredFinal;
+        const netAmount = group === 'domestic'
+          ? finalTotal
+          : round2(finalTotal / (1 + taxPercent / 100));
+        const { taxableValue, taxAmount, lineTotal } = taxValuesForRow(row, netAmount, taxPercent);
+        const discountAmount = round2(Math.max(0, amount - netAmount));
+        let discountPercent = amount > 0 ? round2((discountAmount / amount) * 100) : 0;
+        if (discountPercent > 99) discountPercent = 99;
+
+        markCustomTaxable(row, true);
+        setComputedRowValues(row, {
+          amount,
+          discountAmount,
+          taxableValue,
+          taxAmount,
+          lineTotal,
+        });
+        setFieldValue(row.querySelector('.qty'), qty);
+        setFieldValue(row.querySelector('.discount-percent'), money(discountPercent));
+        setFieldValue(row.querySelector('.discount-amount'), money(discountAmount));
+        setFieldValue(row.querySelector('.taxable-value'), money(taxableValue));
+        if (finalInput && document.activeElement !== finalInput) {
+          finalInput.value = money(enteredFinal);
+        }
+        setTaxNote(row, taxPercent, taxAmount);
+        const lineTotalInput = row.querySelector('.line-total');
+        if (lineTotalInput) lineTotalInput.value = money(lineTotal);
+        calculateTotals();
+        return true;
+      }
+
+      function applyQtyChange(row) {
+        const qtyInput = row.querySelector('.qty');
+        const newQty = qtyVal(qtyInput?.value);
+        setFieldValue(qtyInput, newQty);
+        rememberRowQty(row, newQty);
+        recalcRow(row, 'percent');
       }
 
       function calculateTotals() {
@@ -1128,29 +1836,100 @@
 
         tbody.querySelectorAll('tr').forEach(row => {
           const qty = qtyVal(row.querySelector('.qty')?.value);
-          const rate = num(row.querySelector('.unit-price')?.value);
-          const amount = num(row.dataset.lineAmount ?? (qty * rate));
-          const discountAmount = num(row.dataset.discountAmount ?? row.querySelector('.discount-amount')?.value);
-          const taxableValue = num(row.dataset.taxableValue ?? row.querySelector('.taxable-value')?.value);
-          const taxAmount = num(row.dataset.taxAmount ?? 0);
-          const lineTotal = num(row.dataset.lineTotal ?? (taxableValue + taxAmount));
+          const rate = round2(row.querySelector('.unit-price')?.value);
+          const amount = round2(row.dataset.lineAmount ?? (qty * rate));
+          const discountAmount = round2(row.dataset.discountAmount ?? row.querySelector('.discount-amount')?.value);
+          const taxableValue = round2(row.dataset.taxableValue ?? row.querySelector('.taxable-value')?.value);
+          const taxAmount = round2(row.dataset.taxAmount ?? 0);
+          const lineTotal = round2(row.dataset.lineTotal ?? (taxableValue + taxAmount));
 
-          subtotal += amount;
-          discountTotal += discountAmount;
-          taxableTotal += taxableValue;
-          taxTotal += taxAmount;
-          rawGrandTotal += lineTotal;
+          subtotal = round2(subtotal + amount);
+          discountTotal = round2(discountTotal + discountAmount);
+          taxableTotal = round2(taxableTotal + taxableValue);
+          taxTotal = round2(taxTotal + taxAmount);
+          rawGrandTotal = round2(rawGrandTotal + lineTotal);
         });
 
-        const roundedGrandTotal = Math.round(rawGrandTotal);
-        const roundOff = roundedGrandTotal - rawGrandTotal;
+        const courierCharge = Math.max(0, round2(courierInput?.value || 0));
+        const installationCharge = Math.max(0, round2(document.getElementById('installation_charge')?.value || 0));
+        const transportCharge = Math.max(0, round2(document.getElementById('transport_charge')?.value || 0));
+        const freightCharge = Math.max(0, round2(document.getElementById('freight_charge')?.value || 0));
+        const packingCharge = Math.max(0, round2(document.getElementById('packing_charge')?.value || 0));
+        const woodenPackingCharge = Math.max(0, round2(document.getElementById('wooden_packing_charge')?.value || 0));
+        const chargesTotal = round2(courierCharge + installationCharge + transportCharge + freightCharge + packingCharge + woodenPackingCharge);
+        const chargesTax = round2(chargesTotal * 0.18);
+        const cashDiscount = Math.min(rawGrandTotal, Math.max(0, round2(document.getElementById('cash_discount')?.value || 0)));
+        rawGrandTotal = round2(rawGrandTotal - cashDiscount);
+        const rawWithCharges = round2(rawGrandTotal + chargesTotal + chargesTax);
+        const roundedGrandTotal = Math.round(rawWithCharges);
+        const roundOff = roundedGrandTotal - rawWithCharges;
 
         document.getElementById('subtotal').textContent = money(subtotal);
         document.getElementById('discount_total').textContent = money(discountTotal);
         document.getElementById('taxable_total').textContent = money(taxableTotal);
-        document.getElementById('tax_total').textContent = money(taxTotal);
+        document.getElementById('tax_total').textContent = money(taxTotal + chargesTax);
         document.getElementById('round_off').textContent = money(roundOff);
         document.getElementById('grand_total').textContent = money(roundedGrandTotal);
+        const received = Math.max(0, num(form.querySelector('[name="paid_amount"]')?.value || 0));
+        document.getElementById('received_total').textContent = money(received);
+        document.getElementById('balance_total').textContent = money(Math.max(0, roundedGrandTotal - received));
+      }
+
+      function syncDocumentLeadTime() {
+        const leadTimeInput = form.querySelector('[name="lead_time"]');
+        if (!leadTimeInput || String(leadTimeInput.value || '').trim() !== '') return;
+
+        const itemLeadTime = Array.from(tbody.querySelectorAll('.lead-time'))
+          .map(input => String(input.value || '').trim())
+          .find(value => value !== '');
+
+        if (itemLeadTime) leadTimeInput.value = itemLeadTime;
+      }
+
+      function keepItemLeadTimesIndependent() {
+        tbody.querySelectorAll('tr').forEach(row => {
+          const input = row.querySelector('.lead-time');
+          if (!input) return;
+          input.autocomplete = 'off';
+        });
+      }
+
+      function collectItemsPayload() {
+        return Array.from(tbody.querySelectorAll('tr')).map(row => ({
+          product_id: row.querySelector('.product-select')?.value || '',
+          item_name: row.querySelector('.item-name')?.value || row.querySelector('.product-select')?.selectedOptions?.[0]?.dataset?.name || '',
+          hsn_code: row.querySelector('.hsn-code')?.value || '',
+          model_number: row.querySelector('.model-number')?.value || '',
+          lead_time: row.querySelector('.lead-time')?.value || '',
+          serial_numbers: row.querySelector('.serial-numbers')?.value || '',
+          unit_name: row.querySelector('.unit-name')?.value || 'PCS',
+          price_type: row.querySelector('.price-type')?.value || 'listing_price',
+          qty: row.querySelector('.qty')?.value || 1,
+          unit_price: row.querySelector('.unit-price')?.value || 0,
+          discount_percent: row.querySelector('.discount-percent')?.value || 0,
+          discount_amount: row.querySelector('.discount-amount')?.value || row.dataset.discountAmount || 0,
+          taxable_value: row.querySelector('.taxable-value')?.value || row.dataset.taxableValue || 0,
+          final_total: row.querySelector('.final-total')?.value || '',
+          tax_type: row.querySelector('.tax-type')?.value || currentTaxLabel(),
+          tax_percent: row.querySelector('.tax-percent')?.value || 0,
+        })).filter(item =>
+          String(item.item_name || '').trim() !== '' ||
+          Number(item.product_id || 0) > 0 ||
+          String(item.model_number || '').trim() !== ''
+        );
+      }
+
+      function prepareItemsPayload() {
+        syncRowFieldNames();
+        tbody.querySelectorAll('tr').forEach(row => recalcRow(row, restoreRecalcSource({
+          discount_percent: row.querySelector('.discount-percent')?.value,
+          discount_amount: row.querySelector('.discount-amount')?.value,
+          taxable_value: row.querySelector('.taxable-value')?.value,
+        })));
+        const items = collectItemsPayload();
+        const payloadInput = document.getElementById('items_payload');
+        if (payloadInput) payloadInput.value = JSON.stringify(items);
+        return items;
       }
 
       function clearRow(row) {
@@ -1181,11 +1960,15 @@
                 <option value="">Select Product</option>
               </select>
               <input type="hidden" name="items[${rowIndex}][item_name]" class="item-name" value="">
-              <div class="stock-badge stock-display">Stock: 0</div>
+              <div class="item-badges">
+                <div class="stock-badge stock-display">Stock: 0</div>
+                <div class="invoice-group-badge invoice-group-display d-none"></div>
+              </div>
               <div class="item-meta-grid">
                 <div><div class="meta-label">HSN</div><input type="text" name="items[${rowIndex}][hsn_code]" class="form-control hsn-code" placeholder="HSN"></div>
                 <div><div class="meta-label">Model No</div><input type="text" name="items[${rowIndex}][model_number]" class="form-control model-number" placeholder="Model No"></div>
-                <div><div class="meta-label">Lead Time (Days)</div><input type="text" name="items[${rowIndex}][lead_time]" class="form-control lead-time" placeholder="Ex: 7 days"></div>
+                <div><div class="meta-label">Lead Time (Days)</div><input type="text" name="items[${rowIndex}][lead_time]" class="form-control lead-time" placeholder="Ex: 7 days" autocomplete="off"></div>
+                <div><div class="meta-label">Serial Number(s)</div><input type="text" name="items[${rowIndex}][serial_numbers]" class="form-control serial-numbers" placeholder="Required if serialized"></div>
               </div>
             </div>
           </td>
@@ -1196,19 +1979,29 @@
               <span class="unit-badge">PCS</span>
             </div>
             <div class="mt-2">
+              <small class="text-muted">Price Type</small>
+              <select name="items[${rowIndex}][price_type]" class="form-select price-type mb-2">
+                <option value="mrp" selected>MRP</option><option value="listing_price">Listing Price</option>
+                <option value="dealer_price">Dealer Price</option><option value="reseller_price">Reseller Price</option>
+                <option value="price_15">15% Rate</option><option value="price_20">20% Rate</option><option value="price_25">25% Rate</option>
+                <option value="price_30">30% Rate</option><option value="price_40">40% Rate</option>
+                <option value="price_50">50% Rate</option><option value="price_55">55% Rate</option>
+              </select>
               <small class="text-muted">Price</small>
               <input type="number" step="0.01" min="0" name="items[${rowIndex}][unit_price]" class="form-control unit-price" value="0">
             </div>
           </td>
           <td class="cell-pad">
-            <input type="number" step="0.01" min="0" max="99" name="items[${rowIndex}][discount_percent]" class="form-control discount-percent" value="0" placeholder="%">
-            <div class="mt-2">
-              <small class="text-muted">Discount Amount</small>
-              <input type="number" step="0.01" min="0" name="items[${rowIndex}][discount_amount]" class="form-control discount-amount" value="0">
+            <div class="line-discount-fields">
+              <input type="number" step="0.01" min="0" max="99" name="items[${rowIndex}][discount_percent]" class="form-control discount-percent" value="0" placeholder="%">
+              <div class="mt-2">
+                <small class="text-muted">Discount Amount</small>
+                <input type="number" step="0.01" min="0" name="items[${rowIndex}][discount_amount]" class="form-control discount-amount" value="0">
+              </div>
             </div>
             <div class="mt-2">
               <small class="text-muted">Taxable Value</small>
-              <input type="number" step="0.01" min="0" name="items[${rowIndex}][taxable_value]" class="form-control taxable-value" value="0">
+              <input type="number" step="0.01" min="0" name="items[${rowIndex}][taxable_value]" class="form-control taxable-value" value="0" readonly>
             </div>
           </td>
           <td class="cell-pad">
@@ -1220,8 +2013,12 @@
           </td>
           <td class="cell-pad">
             <div class="inline-box">
-              <span class="amount-prefix">Rs</span>
+              <span class="amount-prefix">{{ $currencySymbol }}</span>
               <input type="text" class="form-control line-total" value="0.00" readonly>
+            </div>
+            <div class="mt-2">
+              <small class="text-muted">Direct Total incl. GST</small>
+              <input type="number" step="0.01" min="0" name="items[${rowIndex}][final_total]" class="form-control final-total" placeholder="Final total" value="">
             </div>
           </td>
           <td class="cell-pad text-center">
@@ -1231,7 +2028,9 @@
 
         tbody.appendChild(row);
         renderProductOptions(row.querySelector('.product-select'));
+        applyDefaultPriceType(row);
         updateStockDisplay(row, 0);
+        rememberRowQty(row, 1);
         rowIndex++;
         syncRowFieldNames();
         renumberRows();
@@ -1244,7 +2043,7 @@
 
         taxSelect.value = isTamilNaduState(state) ? 'GST' : 'IGST';
         tbody.querySelectorAll('.tax-type').forEach(input => input.value = taxSelect.value);
-        tbody.querySelectorAll('tr').forEach(row => recalcRow(row, 'percent'));
+        tbody.querySelectorAll('tr').forEach(row => recalcRow(row, 'taxable'));
       }
 
       document.addEventListener('click', function(e) {
@@ -1270,16 +2069,40 @@
       }, true);
 
       document.addEventListener('change', function(e) {
+        if (restoring) return;
+
+        if (e.target.name === 'customer_phone') {
+          lookupCustomerByPhone();
+          return;
+        }
+
         if (e.target.classList.contains('product-select')) {
           e.stopImmediatePropagation();
           fillRowFromSelectedProduct(e.target.closest('tr'), e.target.selectedOptions[0]);
           return;
         }
 
+        if (e.target.classList.contains('price-type')) {
+          e.stopImmediatePropagation();
+          const row = e.target.closest('tr');
+          fillRowFromSelectedProduct(row, row.querySelector('.product-select')?.selectedOptions?.[0]);
+          return;
+        }
+
+        if (e.target.classList.contains('dealer-id')) {
+          tbody.querySelectorAll('tr').forEach(row => {
+            applyDefaultPriceType(row);
+            const option = row.querySelector('.product-select')?.selectedOptions?.[0];
+            if (option?.value) fillRowFromSelectedProduct(row, option);
+          });
+          PosInvoicePricing.syncLineDiscountVisibility(itemsTable);
+          return;
+        }
+
         if (e.target.id === 'tax_label') {
           e.stopImmediatePropagation();
           tbody.querySelectorAll('.tax-type').forEach(input => input.value = e.target.value);
-          tbody.querySelectorAll('tr').forEach(row => recalcRow(row, 'percent'));
+          tbody.querySelectorAll('tr').forEach(row => recalcRow(row, 'taxable'));
           return;
         }
 
@@ -1289,7 +2112,19 @@
         }
       }, true);
 
+      form.querySelector('[name="customer_phone"]')?.addEventListener('blur', lookupCustomerByPhone);
+
       document.addEventListener('input', function(e) {
+        if (e.target.name === 'paid_amount') {
+          calculateTotals();
+          return;
+        }
+        if (e.target.classList.contains('additional-charge') || e.target.name === 'overall_tax_percent' || e.target.name === 'cash_discount') {
+          e.stopImmediatePropagation();
+          calculateTotals();
+          return;
+        }
+
         const row = e.target.closest('tr');
 
         if (!row) {
@@ -1300,26 +2135,64 @@
           return;
         }
 
+        if (e.target.classList.contains('qty')) {
+          e.stopImmediatePropagation();
+          const rawQty = String(e.target.value || '').trim();
+          if (rawQty === '' || !/^\d+$/.test(rawQty)) return;
+          applyQtyChange(row);
+          return;
+        }
+
+        if (e.target.classList.contains('tax-percent')) {
+          e.stopImmediatePropagation();
+          if (hasManualFinalTotal(row)) {
+            applyFinalTotal(row);
+            return;
+          }
+          recalcRow(row, 'taxable');
+          return;
+        }
+
         if (
-          e.target.classList.contains('qty') ||
           e.target.classList.contains('unit-price') ||
-          e.target.classList.contains('discount-percent') ||
-          e.target.classList.contains('tax-percent')
+          e.target.classList.contains('discount-percent')
         ) {
           e.stopImmediatePropagation();
+          markCustomTaxable(row, false);
           recalcRow(row, 'percent');
           return;
         }
 
         if (e.target.classList.contains('discount-amount')) {
           e.stopImmediatePropagation();
+          markCustomTaxable(row, false);
           recalcRow(row, 'discount_amount');
           return;
         }
 
         if (e.target.classList.contains('taxable-value')) {
           e.stopImmediatePropagation();
+          markCustomTaxable(row, true);
+          const finalInput = row.querySelector('.final-total');
+          if (finalInput && document.activeElement !== finalInput) finalInput.value = '';
           recalcRow(row, 'taxable');
+          return;
+        }
+
+        if (e.target.classList.contains('final-total')) {
+          e.stopImmediatePropagation();
+          if (hasManualFinalTotal(row)) {
+            applyFinalTotal(row);
+          } else {
+            markCustomTaxable(row, false);
+            recalcRow(row, 'percent');
+          }
+          return;
+        }
+
+        if (e.target.classList.contains('model-number')) {
+          e.stopImmediatePropagation();
+          fillRowFromModel(row);
         }
       }, true);
 
@@ -1327,26 +2200,57 @@
         const row = e.target.closest('tr');
         if (!row) return;
 
+        if (e.target.classList.contains('qty')) {
+          e.stopImmediatePropagation();
+          applyQtyChange(row);
+          return;
+        }
+
+        if (e.target.classList.contains('tax-percent')) {
+          e.stopImmediatePropagation();
+          if (hasManualFinalTotal(row)) {
+            applyFinalTotal(row);
+            return;
+          }
+          recalcRow(row, 'taxable');
+          return;
+        }
+
         if (
-          e.target.classList.contains('qty') ||
           e.target.classList.contains('unit-price') ||
-          e.target.classList.contains('discount-percent') ||
-          e.target.classList.contains('tax-percent')
+          e.target.classList.contains('discount-percent')
         ) {
           e.stopImmediatePropagation();
+          markCustomTaxable(row, false);
           recalcRow(row, 'percent');
           return;
         }
 
         if (e.target.classList.contains('discount-amount')) {
           e.stopImmediatePropagation();
+          markCustomTaxable(row, false);
           recalcRow(row, 'discount_amount');
           return;
         }
 
         if (e.target.classList.contains('taxable-value')) {
           e.stopImmediatePropagation();
+          markCustomTaxable(row, true);
           recalcRow(row, 'taxable');
+          return;
+        }
+
+        if (e.target.classList.contains('final-total')) {
+          e.stopImmediatePropagation();
+          if (hasManualFinalTotal(row)) {
+            applyFinalTotal(row);
+          }
+          return;
+        }
+
+        if (e.target.classList.contains('model-number')) {
+          e.stopImmediatePropagation();
+          fillRowFromModel(row);
         }
       }, true);
 
@@ -1380,7 +2284,18 @@
           return;
         }
 
-        syncRowFieldNames();
+        keepItemLeadTimesIndependent();
+        syncDocumentLeadTime();
+        const items = prepareItemsPayload();
+
+        if (!items.length) {
+          Swal.fire({
+            icon: 'warning',
+            title: 'Items required',
+            text: 'Please add at least one product before saving.'
+          });
+          return;
+        }
 
         if (branchSelect && !branchSelect.value) {
           Swal.fire({
@@ -1391,22 +2306,16 @@
           return;
         }
 
-        tbody.querySelectorAll('tr').forEach(row => {
-          const select = row.querySelector('.product-select');
-          const option = select?.selectedOptions?.[0];
-          if (select?.value && option) {
-            fillRowFromSelectedProduct(row, option);
-          }
-        });
+        normalizePaymentSubmission();
 
         isConfirmingSubmit = true;
 
         Swal.fire({
           title: 'Are you sure?',
-          text: 'You want to save this proforma invoice.',
+          text: @json($isEdit ? 'You want to update this proforma invoice. Added items will be saved on the same document.' : 'You want to save this proforma invoice.'),
           icon: 'warning',
           showCancelButton: true,
-          confirmButtonText: 'Yes, save it!',
+          confirmButtonText: @json($isEdit ? 'Yes, update it!' : 'Yes, save it!'),
           cancelButtonText: 'Cancel',
           reverseButtons: true,
           customClass: {
@@ -1420,28 +2329,109 @@
           if (result.isConfirmed) {
             isSubmitting = true;
             lockSubmitButtons();
+            normalizePaymentSubmission();
             HTMLFormElement.prototype.submit.call(form);
           }
         });
       }, true);
 
-      fillAllProductSelects();
-      tbody.querySelectorAll('tr').forEach(row => {
-        const select = row.querySelector('.product-select');
-        const option = select?.selectedOptions?.[0];
-
-        if (select && option && select.value) {
-          fillRowFromSelectedProduct(row, option);
-        } else {
-          setUnitDetails(row, row.querySelector('.unit-name')?.value || 'PCS');
-          updateStockDisplay(row, 0);
-          recalcRow(row, 'percent');
-        }
+      paidAmountInput?.addEventListener('input', function() {
+        calculateTotals();
+        if (receivedAmount() > 0) document.getElementById('confirm_credit_invoice').value = '0';
       });
 
-      syncRowFieldNames();
-      updateTaxLabelByState();
+      const finishFormInit = () => {
+        restoring = true;
+        try {
+          if (hasInitialItems) {
+            applyInitialItems();
+          } else {
+            fillAllProductSelects();
+            tbody.querySelectorAll('tr').forEach(row => {
+              applyDefaultPriceType(row);
+              const select = row.querySelector('.product-select');
+              const option = select?.selectedOptions?.[0];
+
+              if (select && option && select.value) {
+                fillRowFromSelectedProduct(row, option);
+              } else {
+                setUnitDetails(row, row.querySelector('.unit-name')?.value || 'PCS');
+                updateStockDisplay(row, option?.dataset?.stock || 0);
+                recalcRow(row, 'percent');
+              }
+            });
+          }
+
+          syncRowFieldNames();
+          keepItemLeadTimesIndependent();
+          PosInvoicePricing.syncLineDiscountVisibility(itemsTable);
+          tbody.querySelectorAll('tr').forEach(row => rememberRowQty(row));
+          if (!hasInitialItems) {
+            updateTaxLabelByState();
+            tbody.querySelectorAll('tr').forEach(row => {
+              recalcRow(row, restoreRecalcSource({
+                discount_percent: row.querySelector('.discount-percent')?.value,
+                discount_amount: row.querySelector('.discount-amount')?.value,
+                taxable_value: row.querySelector('.taxable-value')?.value,
+              }));
+            });
+          }
+          calculateTotals();
+        } finally {
+          restoring = false;
+        }
+      };
+
+      const initialBranchId = branchSelect?.value || document.getElementById('branch_id')?.value;
+      if (initialBranchId && branchProducts.length === 0) {
+        loadBranchProducts(initialBranchId).then(finishFormInit).catch(() => finishFormInit());
+      } else {
+        finishFormInit();
+      }
+
       calculateTotals();
+    }
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', bootProformaForm);
+    } else {
+      bootProformaForm();
+    }
+  </script>
+  <script>
+    document.addEventListener('DOMContentLoaded', function() {
+      const table = document.getElementById('items-table');
+      if (!table) return;
+
+      function syncFinalTotalNames() {
+        table.querySelectorAll('tbody tr').forEach((row, index) => {
+          const input = row.querySelector('.final-total');
+          if (input) input.name = `items[${index}][final_total]`;
+        });
+      }
+
+      function ensureFinalTotalInputs() {
+        table.querySelectorAll('tbody tr').forEach(row => {
+          if (row.querySelector('.final-total')) return;
+
+          const amountCell = row.querySelector('.line-total')?.closest('td');
+          if (!amountCell) return;
+
+          const wrapper = document.createElement('div');
+          wrapper.className = 'mt-2';
+          wrapper.innerHTML = `
+            <small class="text-muted">Direct Total incl. GST</small>
+            <input type="number" step="0.01" min="0" class="form-control final-total" placeholder="Final total">
+          `;
+          amountCell.appendChild(wrapper);
+        });
+
+        syncFinalTotalNames();
+      }
+
+      ensureFinalTotalInputs();
+      const observer = new MutationObserver(ensureFinalTotalInputs);
+      observer.observe(table.querySelector('tbody'), { childList: true });
     });
   </script>
 @endsection

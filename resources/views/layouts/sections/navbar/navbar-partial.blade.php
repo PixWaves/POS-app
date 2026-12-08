@@ -66,11 +66,34 @@
     <!-- / Style Switcher-->
   @endif
   <ul class="navbar-nav flex-row align-items-center ms-auto">
+    @if (Auth::check())
+      @php
+        $previousLogin = session('previous_login_at');
+        $currentLogin = session('current_login_at');
+      @endphp
+      <li class="nav-item me-3 d-none d-md-flex align-items-center">
+        <span class="badge bg-label-info text-start">
+          @if ($previousLogin)
+            Last login:
+            {{ \Carbon\Carbon::parse($previousLogin)->format('d-m-Y h:i A') }}
+          @else
+            First login:
+            {{ $currentLogin ? \Carbon\Carbon::parse($currentLogin)->format('d-m-Y h:i A') : now()->format('d-m-Y h:i A') }}
+          @endif
+        </span>
+      </li>
+    @endif
     <!-- User -->
+    @php
+      $navbarUser = Auth::user();
+      $navbarProfilePhotoUrl = $navbarUser?->profile_photo_path
+          ? asset('storage/' . $navbarUser->profile_photo_path)
+          : ($navbarUser?->profile_photo_url ?: asset('assets/img/avatars/1.png'));
+    @endphp
     <li class="nav-item navbar-dropdown dropdown-user dropdown">
       <a class="nav-link dropdown-toggle hide-arrow p-0" href="javascript:void(0);" data-bs-toggle="dropdown">
         <div class="avatar avatar-online">
-          <img src="{{ asset('assets/img/avatars/1.png') }}" alt class="rounded-circle" />
+          <img src="{{ $navbarProfilePhotoUrl }}" alt class="rounded-circle" />
         </div>
       </a>
       <ul class="dropdown-menu dropdown-menu-end">
@@ -80,8 +103,7 @@
             <div class="d-flex align-items-center">
               <div class="flex-shrink-0 me-2">
                 <div class="avatar avatar-online">
-                  <img src="{{ Auth::user() ? Auth::user()->profile_photo_url : asset('assets/img/avatars/1.png') }}"
-                    alt class="rounded-circle" />
+                  <img src="{{ $navbarProfilePhotoUrl }}" alt class="rounded-circle" />
                 </div>
               </div>
               <div class="flex-grow-1">
@@ -114,15 +136,7 @@
               <i class="icon-base ti tabler-settings me-3 icon-md"></i><span class="align-middle">API Tokens</span> </a>
           </li>
         @endif
-        <li>
-          <a class="dropdown-item" href="javascript:void(0);">
-            <span class="d-flex align-items-center align-middle">
-              <i class="flex-shrink-0 icon-base ti tabler-file-dollar me-3 icon-md"></i><span
-                class="flex-grow-1 align-middle">Billing</span>
-              <span class="flex-shrink-0 badge bg-danger d-flex align-items-center justify-content-center">4</span>
-            </span>
-          </a>
-        </li>
+
         @if (Auth::User() && Laravel\Jetstream\Jetstream::hasTeamFeatures())
           <li>
             <div class="dropdown-divider my-1 mx-n2"></div>

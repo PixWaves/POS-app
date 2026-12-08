@@ -4,7 +4,8 @@
 
 @section('content')
   @php
-    $money = fn ($value) => 'Rs. ' . number_format((float) $value, 2);
+    $currencySymbol = auth()->user()->business?->currency_symbol ?: html_entity_decode('&#8377;', ENT_QUOTES, 'UTF-8');
+    $money = fn ($value) => $currencySymbol . ' ' . number_format((float) $value, 2);
   @endphp
 
   <div class="row g-4">
@@ -62,7 +63,7 @@
             <div class="col-md-4">
               <label class="form-label">Search</label>
               <input type="text" name="search" class="form-control"
-                value="{{ $filters['search'] }}" placeholder="Product, SKU, model">
+                value="{{ $filters['search'] }}" placeholder="Product, Item Code, model">
             </div>
             <div class="col-md-4">
               <label class="form-label">Branch</label>
@@ -135,7 +136,7 @@
                   <th style="width: 40px;"><input type="checkbox" id="selectAllItems"></th>
                   <th>Product</th>
                   <th>Branch</th>
-                  <th>SKU</th>
+                  <th>Item Code</th>
                   <th>Model</th>
                   <th class="text-end">Stock</th>
                   <th class="text-end">Reorder</th>
@@ -154,7 +155,7 @@
                     </td>
                     <td class="fw-semibold">{{ $item->name }}</td>
                     <td>{{ optional($item->branch)->name ?: 'Unassigned' }}</td>
-                    <td>{{ $item->sku ?: '-' }}</td>
+                    <td>{{ $item->item_code ?: '-' }}</td>
                     <td>{{ $item->model_no ?: '-' }}</td>
                     <td class="text-end {{ (float) $item->current_stock <= 0 ? 'text-danger fw-semibold' : '' }}">
                       {{ number_format((float) $item->current_stock, 0) }}

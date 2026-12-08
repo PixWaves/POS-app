@@ -49,7 +49,8 @@
 
 <body>
   @php
-    $money = fn ($value) => 'Rs. ' . number_format((float) $value, 2);
+    $currencySymbol = auth()->user()->business?->currency_symbol ?: html_entity_decode('&#8377;', ENT_QUOTES, 'UTF-8');
+    $money = fn ($value) => $currencySymbol . ' ' . \App\Support\MoneyFormat::display($value);
   @endphp
 
   <div class="title">Sales Report</div>
@@ -77,11 +78,17 @@
   <table>
     <tr>
       <th>Total Invoices</th>
-      <th>Total MRP</th>
+      <th>Domestic MRP</th>
       <th>Total Selling</th>
       <th>Total Discount</th>
       <th>Total Taxable</th>
       <th>Total Tax</th>
+      <th>IGST</th>
+      <th>CGST</th>
+      <th>SGST</th>
+      <th>Purchase Cost</th>
+      <th>Profit</th>
+      <th>Profit %</th>
     </tr>
     <tr>
       <td class="right">{{ number_format((int) ($summary->total_invoices ?? 0)) }}</td>
@@ -89,7 +96,13 @@
       <td class="right">{{ $money($itemSummary->total_selling_amount ?? 0) }}</td>
       <td class="right">{{ $money($itemSummary->total_discount_amount ?? 0) }}</td>
       <td class="right">{{ $money($itemSummary->total_taxable_amount ?? 0) }}</td>
-      <td class="right">{{ $money($itemSummary->total_tax_amount ?? 0) }}</td>
+      <td class="right">{{ $money($itemSummary->total_tax_amount ?? $summary->tax_amount ?? 0) }}</td>
+      <td class="right">{{ $money($itemSummary->total_igst_amount ?? 0) }}</td>
+      <td class="right">{{ $money($itemSummary->total_cgst_amount ?? 0) }}</td>
+      <td class="right">{{ $money($itemSummary->total_sgst_amount ?? 0) }}</td>
+      <td class="right">{{ $money($itemSummary->total_purchase_cost ?? 0) }}</td>
+      <td class="right">{{ $money($itemSummary->total_profit_amount ?? 0) }}</td>
+      <td class="right">{{ number_format((float) ($itemSummary->total_profit_percent ?? 0), 2) }}%</td>
     </tr>
   </table>
 
@@ -146,11 +159,20 @@
         <th>Invoice No</th>
         <th>Branch</th>
         <th>Customer</th>
-        <th>Selling</th>
+        <th>Type</th>
+        <th>Items</th>
+        <th>Payment / Credit</th>
+        <th>Gross Selling</th>
         <th>Discount</th>
+        <th>Cash Disc.</th>
         <th>Taxable</th>
-        <th>Tax</th>
-        <th>Total</th>
+        <th>Tax Type</th>
+        <th>Tax Collected</th>
+        <th>Grand Total</th>
+        <th>Installation</th>
+        <th>Purchase Cost</th>
+        <th>Profit</th>
+        <th>Profit %</th>
         <th>Collected</th>
         <th>Pending</th>
       </tr>
@@ -162,17 +184,26 @@
           <td>{{ $invoice->document_no }}</td>
           <td>{{ optional($invoice->branch)->name ?: 'Unassigned' }}</td>
           <td>{{ $invoice->customer_name ?: '-' }}</td>
+          <td>{{ ucfirst((string) ($invoice->dealer?->party_type ?: 'customer')) }} / {{ ucfirst((string) ($invoice->invoice_format ?: 'professional')) }}</td>
+          <td>{{ $invoice->items->map(fn ($item) => ($item->item_name ?: '-').' ['.ucfirst($item->product_type ?: 'professional').' / '.(\App\Services\ProductPriceService::TYPES[$item->price_type ?? ''] ?? ($item->price_type ?: '-')).']')->implode(', ') }}</td>
+          <td>{{ strtoupper($invoice->payment_mode ?: '-') }}{{ strtoupper((string) $invoice->payment_mode) === 'CREDIT' ? ' / '.(int) $invoice->credit_period_days.' days' : '' }}</td>
           <td class="right">{{ $money($invoice->item_selling_total ?? $invoice->subtotal ?? 0) }}</td>
           <td class="right">{{ $money($invoice->item_discount_total ?? $invoice->discount_total ?? 0) }}</td>
+          <td class="right">{{ $money($invoice->cash_discount ?? 0) }}</td>
           <td class="right">{{ $money($invoice->taxable_value_total ?? 0) }}</td>
-          <td class="right">{{ $money($invoice->tax_total ?? 0) }}</td>
+          <td>{{ $invoice->tax_split['label'] ?? ($invoice->tax_label ?: 'IGST') }}</td>
+          <td class="right">{{ $money($invoice->tax_total ?? $invoice->item_tax_collected_total ?? 0) }}</td>
           <td class="right">{{ $money($invoice->grand_total ?? 0) }}</td>
+          <td class="right">{{ $money($invoice->installation_charge ?? 0) }}</td>
+          <td class="right">{{ $money($invoice->purchase_cost_total ?? 0) }}</td>
+          <td class="right">{{ $money($invoice->profit_amount ?? 0) }}</td>
+          <td class="right">{{ number_format((float) ($invoice->profit_percent ?? 0), 2) }}%</td>
           <td class="right">{{ $money($invoice->paid_amount ?? 0) }}</td>
           <td class="right">{{ $money($invoice->pending_amount ?? 0) }}</td>
         </tr>
       @empty
         <tr>
-          <td colspan="11">No sales report data found.</td>
+          <td colspan="20">No sales report data found.</td>
         </tr>
       @endforelse
     </tbody>

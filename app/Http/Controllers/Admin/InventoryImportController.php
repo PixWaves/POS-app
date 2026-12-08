@@ -2,15 +2,16 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Exports\InventoryImportTemplateExport;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\InventoryImportRequest;
 use App\Imports\ProductsImport;
 use App\Models\Branch;
-use Illuminate\Support\Facades\File;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\View\View;
+use Maatwebsite\Excel\Excel as ExcelWriter;
 use Maatwebsite\Excel\Facades\Excel;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
-use Illuminate\View\View;
-use Illuminate\Http\RedirectResponse;
 
 class InventoryImportController extends Controller
 {
@@ -18,9 +19,15 @@ class InventoryImportController extends Controller
     {
         $user = auth()->user();
 
-        if ($user->hasRole('Store Manager')) return 'store-manager';
-        if ($user->hasRole('Billing')) return 'billing';
-        if ($user->hasRole('Sales')) return 'sales';
+        if ($user->hasRole('Store Manager')) {
+            return 'store-manager';
+        }
+        if ($user->hasRole('Billing')) {
+            return 'billing';
+        }
+        if ($user->hasRole('Sales')) {
+            return 'sales';
+        }
 
         return 'admin';
     }
@@ -29,20 +36,17 @@ class InventoryImportController extends Controller
     {
         if (request()->route('branch')) {
             $branch = request()->route('branch');
-            return is_object($branch) ? (int) $branch->id : (int) $branch;
-        }
 
-        if (session()->has('active_branch_id')) {
-            return (int) session('active_branch_id');
+            return is_object($branch) ? (int) $branch->id : (int) $branch;
         }
 
         $user = auth()->user();
 
-        if (!empty($user->default_branch_id)) {
-            return (int) $user->default_branch_id;
+        if ($user) {
+            return $user->preferredBranchId(session()->has('active_branch_id') ? (int) session('active_branch_id') : null);
         }
 
-        return Branch::where('business_id', $user->business_id)
+        return Branch::where('business_id', auth()->user()?->business_id)
             ->where('status', true)
             ->orderBy('id')
             ->value('id');
@@ -64,7 +68,11 @@ class InventoryImportController extends Controller
             ->orderBy('name')
             ->get();
 
-        return view('admin.inventory.import', compact('branches'));
+        $invoiceGroup = in_array(request()->query('invoice_group'), ['domestic', 'professional'], true)
+            ? request()->query('invoice_group')
+            : null;
+
+        return view('admin.inventory.import', compact('branches', 'invoiceGroup'));
     }
 
     public function store(InventoryImportRequest $request): RedirectResponse
@@ -76,82 +84,59 @@ class InventoryImportController extends Controller
                 ? (int) ($request->branch_id ?: $this->activeBranchId())
                 : (int) $this->activeBranchId();
 
-            Excel::import(
-                new ProductsImport(
-                    auth()->user()->business_id,
-                    auth()->id(),
-                    $branchId
-                ),
-                $request->file('file')
+            abort_unless(
+                Branch::query()
+                    ->where('business_id', auth()->user()->business_id)
+                    ->whereKey($branchId)
+                    ->where('status', true)
+                    ->exists(),
+                422,
+                'Select an active branch for this business.'
             );
 
+            $import = new ProductsImport(
+                auth()->user()->business_id,
+                auth()->id(),
+                $branchId,
+                $request->input('invoice_group'),
+            );
+
+            Excel::import($import, $request->file('file'));
+            $summary = $import->summary();
+
             return redirect()
-                ->route($rolePrefix . '.inventory.items.index', $this->routeParams())
-                ->with('success', 'Inventory imported successfully.');
+                ->route($rolePrefix.'.inventory.import.create', $this->routeParams(array_filter([
+                    'invoice_group' => $request->input('invoice_group'),
+                ])))
+                ->with('import_summary', $summary)
+                ->with(
+                    'success',
+                    "Import completed: {$summary['counts']['imported']} imported, {$summary['counts']['skipped']} skipped, {$summary['counts']['failed']} failed."
+                );
         } catch (\Throwable $e) {
-            return back()->withInput()->with('error', 'Import failed: ' . $e->getMessage());
+            return back()->withInput()->with('error', 'Import failed: '.$e->getMessage());
         }
     }
 
     public function template(): BinaryFileResponse
     {
-        $dir = storage_path('app/public/templates');
+        $response = Excel::download(
+            new InventoryImportTemplateExport((int) auth()->user()->business_id),
+            'inventory_import_template.xlsx',
+            ExcelWriter::XLSX,
+            [
+                'Cache-Control' => 'no-store, no-cache, must-revalidate, max-age=0',
+                'Pragma' => 'no-cache',
+                'Expires' => '0',
+            ]
+        );
 
-        if (!File::exists($dir)) {
-            File::makeDirectory($dir, 0755, true);
-        }
+        $response->setPrivate();
+        $response->setMaxAge(0);
+        $response->headers->addCacheControlDirective('no-store');
+        $response->headers->addCacheControlDirective('no-cache');
+        $response->headers->addCacheControlDirective('must-revalidate');
 
-        $path = $dir . DIRECTORY_SEPARATOR . 'inventory_import_template.csv';
-
-        $header = [
-            'S.NO',
-            'Item & Description',
-            'MODEL NUMBER',
-            'HSN/SAC',
-            'GST %',
-            'PURCHASE PRICE',
-            'MRP / SELLING PRICE',
-            'DEALER PRICE',
-            'QTY',
-            'UNIT TYPE',
-            'MANUFACTURER',
-            'CATEGORY',
-            'PREFERRED_VENDOR',
-            'DESCRIPTION',
-            'ITEM_CODE',
-            'SKU',
-            'BARCODE',
-            'REORDER_LEVEL',
-            'TRACK_INVENTORY',
-            'STATUS',
-        ];
-
-        $sample = [
-            '1',
-            'ELECTRIC BOILING PAN 120L',
-            'EBP-120',
-            '84198120',
-            '18',
-            '50000',
-            '75000',
-            '68000',
-            '10',
-            'Piece',
-            'ABC Manufacturing',
-            'Kitchen Items',
-            'Vendor A',
-            'Heavy duty boiling pan',
-            'ITEM-001',
-            'SKU-001',
-            'BAR001',
-            '2',
-            'Yes',
-            'Active',
-        ];
-
-        $content = implode(',', $header) . PHP_EOL . implode(',', $sample) . PHP_EOL;
-        file_put_contents($path, $content);
-
-        return response()->download($path, 'inventory_import_template.csv');
+        return $response;
     }
 }

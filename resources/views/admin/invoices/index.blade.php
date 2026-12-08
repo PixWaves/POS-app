@@ -3,11 +3,11 @@
 @section('title', 'Invoices')
 
 @section('vendor-style')
-  @vite(['resources/assets/vendor/libs/datatables-bs5/datatables.bootstrap5.scss', 'resources/assets/vendor/libs/datatables-responsive-bs5/responsive.bootstrap5.scss', 'resources/assets/vendor/libs/datatables-buttons-bs5/buttons.bootstrap5.scss'])
+  @vite(['resources/assets/vendor/libs/datatables-bs5/datatables.bootstrap5.scss', 'resources/assets/vendor/libs/datatables-responsive-bs5/responsive.bootstrap5.scss', 'resources/assets/vendor/libs/datatables-buttons-bs5/buttons.bootstrap5.scss', 'resources/assets/vendor/libs/sweetalert2/sweetalert2.scss'])
 @endsection
 
 @section('vendor-script')
-  @vite(['resources/assets/vendor/libs/moment/moment.js', 'resources/assets/vendor/libs/datatables-bs5/datatables-bootstrap5.js'])
+  @vite(['resources/assets/vendor/libs/moment/moment.js', 'resources/assets/vendor/libs/datatables-bs5/datatables-bootstrap5.js', 'resources/assets/vendor/libs/sweetalert2/sweetalert2.js'])
 @endsection
 
 @section('content')
@@ -32,6 +32,7 @@
         $rolePrefix = 'admin';
     }
 
+    $currencySymbol = auth()->user()->business?->currency_symbol ?: html_entity_decode('&#8377;', ENT_QUOTES, 'UTF-8');
     $totalInvoices = $invoices->total() ?? $invoices->count();
     $clientCount = $invoices->pluck('customer_name')->filter()->unique()->count();
     $paidTotal = $invoices->sum(fn($inv) => (float) ($inv->paid_amount ?? 0));
@@ -84,7 +85,7 @@
                       <i class="icon-base ti tabler-receipt-rupee icon-lg"></i>
                     </div>
                     <div class="card-info">
-                      <h5 class="mb-0">₹{{ number_format($paidTotal, 0) }}</h5>
+                      <h5 class="mb-0">{{ $currencySymbol }}{{ number_format($paidTotal, 0) }}</h5>
                       <small>Paid</small>
                     </div>
                   </div>
@@ -96,7 +97,7 @@
                       <i class="icon-base ti tabler-cash-banknote-off icon-lg"></i>
                     </div>
                     <div class="card-info">
-                      <h5 class="mb-0">₹{{ number_format($unpaidTotal, 0) }}</h5>
+                      <h5 class="mb-0">{{ $currencySymbol }}{{ number_format($unpaidTotal, 0) }}</h5>
                       <small>Unpaid</small>
                     </div>
                   </div>
@@ -108,7 +109,7 @@
                       <i class="icon-base ti tabler-wallet icon-lg"></i>
                     </div>
                     <div class="card-info">
-                      <h5 class="mb-0">₹{{ number_format($balanceTotal, 0) }}</h5>
+                      <h5 class="mb-0">{{ $currencySymbol }}{{ number_format($balanceTotal, 0) }}</h5>
                       <small>Balance</small>
                     </div>
                   </div>
@@ -120,14 +121,14 @@
                       <i class="icon-base ti tabler-moneybag-plus icon-lg"></i>
                     </div>
                     <div class="card-info">
-                      <h5 class="mb-0">₹{{ number_format($creditTotal, 0) }}</h5>
+                      <h5 class="mb-0">{{ $currencySymbol }}{{ number_format($creditTotal, 0) }}</h5>
                       <small>Credit</small>
                     </div>
                   </div>
                 </div>
               </div>
 
-              @if (isset($branches) && $branches->count())
+              @if (isset($branches) && $branches->count() && !in_array($rolePrefix, ['billing', 'sales', 'store-manager', 'crm', 'delivery'], true))
                 <form method="GET" action="{{ route($rolePrefix . '.invoices.index', $baseRouteParams) }}" class="row g-3 mt-4">
                   <div class="col-md-4 col-lg-3">
                     <label class="form-label">Filter by Branch</label>
@@ -235,15 +236,19 @@
                       class="badge {{ $paymentStatusClass }}">{{ ucfirst($invoice->payment_status ?? 'unpaid') }}</span>
                   </td>
 
-                  <td class="text-end fw-semibold">₹{{ number_format((float) ($invoice->grand_total ?? 0), 0) }}</td>
-                  <td class="text-end text-success">₹{{ number_format((float) ($invoice->paid_amount ?? 0), 0) }}</td>
-                  <td class="text-end text-danger">₹{{ number_format((float) ($invoice->pending_amount ?? 0), 0) }}</td>
+                  <td class="text-end fw-semibold">{{ $currencySymbol }}{{ number_format((float) ($invoice->grand_total ?? 0), 0) }}</td>
+                  <td class="text-end text-success">{{ $currencySymbol }}{{ number_format((float) ($invoice->paid_amount ?? 0), 0) }}</td>
+                  <td class="text-end text-danger">{{ $currencySymbol }}{{ number_format((float) ($invoice->pending_amount ?? 0), 0) }}</td>
 
                   <td class="text-center">
                     <div class="d-flex flex-wrap justify-content-center gap-1">
                       <a href="{{ route($rolePrefix . '.invoices.show', array_merge($baseRouteParams, ['invoice' => $invoice->id])) }}"
                         class="btn btn-sm btn-icon btn-label-info" title="View">
                         <i class="icon-base ti tabler-eye"></i>
+                      </a>
+                      <a href="{{ route($rolePrefix . '.invoices.show', array_merge($baseRouteParams, ['invoice' => $invoice->id])) }}#edit-history"
+                        class="btn btn-sm btn-icon btn-label-secondary" title="Edit History">
+                        <i class="icon-base ti tabler-history"></i>
                       </a>
 
                       @if (\Illuminate\Support\Facades\Route::has($rolePrefix . '.invoices.edit'))
@@ -272,6 +277,18 @@
                           </button>
                         </form>
                       @endif
+
+                      @if ($rolePrefix === 'admin')
+                        <form action="{{ route('admin.invoices.destroy', ['invoice' => $invoice->id]) }}" method="POST"
+                          class="d-inline js-admin-invoice-delete" data-document-no="{{ $invoice->document_no }}">
+                          @csrf
+                          @method('DELETE')
+                          <input type="hidden" name="deletion_reason" value="">
+                          <button type="submit" class="btn btn-sm btn-icon btn-label-danger" title="Delete">
+                            <i class="icon-base ti tabler-trash"></i>
+                          </button>
+                        </form>
+                      @endif
                     </div>
                   </td>
                 </tr>
@@ -294,4 +311,45 @@
       </div>
     </div>
   </div>
+@endsection
+
+@section('page-script')
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      document.querySelectorAll('.js-admin-invoice-delete').forEach(form => {
+        form.addEventListener('submit', async event => {
+          event.preventDefault();
+          const documentNo = form.dataset.documentNo || 'this invoice';
+          let reason = '';
+
+          if (typeof Swal !== 'undefined') {
+            const result = await Swal.fire({
+              title: 'Delete tax invoice?',
+              text: `${documentNo} will be soft deleted and deducted stock will be restored.`,
+              icon: 'warning',
+              input: 'textarea',
+              inputLabel: 'Deletion reason (required)',
+              inputPlaceholder: 'Enter the reason for deleting this invoice',
+              showCancelButton: true,
+              confirmButtonText: 'Delete invoice',
+              confirmButtonColor: '#d33',
+              inputValidator: value => value && value.trim() ? undefined : 'A deletion reason is required.'
+            });
+            if (!result.isConfirmed) return;
+            reason = String(result.value || '').trim();
+          } else {
+            if (!window.confirm(`Delete ${documentNo} and restore its deducted stock?`)) return;
+            reason = String(window.prompt('Deletion reason (required):') || '').trim();
+            if (!reason) {
+              window.alert('A deletion reason is required.');
+              return;
+            }
+          }
+
+          form.querySelector('[name="deletion_reason"]').value = reason;
+          HTMLFormElement.prototype.submit.call(form);
+        });
+      });
+    });
+  </script>
 @endsection

@@ -65,7 +65,8 @@
 
 <body>
   @php
-    $money = fn ($value) => 'Rs. ' . number_format((float) $value, 2);
+    $currencySymbol = auth()->user()->business?->currency_symbol ?: html_entity_decode('&#8377;', ENT_QUOTES, 'UTF-8');
+    $money = fn ($value) => $currencySymbol . ' ' . number_format((float) $value, 2);
   @endphp
 
   <div class="title">Accounting Income & Expense Report</div>
@@ -93,6 +94,13 @@
         <td><strong>GST</strong><br>{{ $money($summary['gst_total'] ?? 0) }}</td>
         <td><strong>Net</strong><br>{{ $money($summary['net_total'] ?? 0) }}</td>
       </tr>
+      <tr>
+        <td><strong>Received GST</strong><br>{{ $money($summary['income_gst_total'] ?? 0) }}</td>
+        <td><strong>Paid GST</strong><br>{{ $money($summary['expense_gst_total'] ?? 0) }}</td>
+        <td><strong>Filing GST Amount</strong><br>{{ $money($summary['filing_gst_total'] ?? 0) }}</td>
+        <td><strong>TDS</strong><br>{{ $money($summary['tds_total'] ?? 0) }}</td>
+        <td></td>
+      </tr>
     </tbody>
   </table>
 
@@ -102,8 +110,7 @@
       <tr>
         <th>Account</th>
         <th class="text-end">Opening</th>
-        <th class="text-end">Voucher Impact</th>
-        <th class="text-end">Invoice Collection</th>
+        <th class="text-end">Journal Activity</th>
         <th class="text-end">Current</th>
       </tr>
     </thead>
@@ -112,8 +119,7 @@
         <tr>
           <td>{{ $account['name'] }}</td>
           <td class="text-end">{{ number_format((float) $account['opening_balance'], 2) }}</td>
-          <td class="text-end">{{ number_format((float) $account['voucher_balance'], 2) }}</td>
-          <td class="text-end">{{ number_format((float) $account['invoice_collection_balance'], 2) }}</td>
+          <td class="text-end">{{ number_format((float) $account['journal_balance'], 2) }}</td>
           <td class="text-end">{{ number_format((float) $account['current_balance'], 2) }}</td>
         </tr>
       @endforeach
@@ -148,6 +154,36 @@
     </tbody>
   </table>
 
+  <div class="section-title">Party / Vendor Wise Summary</div>
+  <table>
+    <thead>
+      <tr>
+        <th>Party / Vendor</th>
+        <th class="text-end">Income</th>
+        <th class="text-end">Expense</th>
+        <th class="text-end">GST</th>
+        <th class="text-end">TDS</th>
+        <th class="text-end">Net</th>
+      </tr>
+    </thead>
+    <tbody>
+      @forelse ($partyWise as $party)
+        <tr>
+          <td>{{ $party->party_name }}</td>
+          <td class="text-end">{{ number_format((float) $party->income_total, 2) }}</td>
+          <td class="text-end">{{ number_format((float) $party->expense_total, 2) }}</td>
+          <td class="text-end">{{ number_format((float) $party->gst_total, 2) }}</td>
+          <td class="text-end">{{ number_format((float) $party->tds_total, 2) }}</td>
+          <td class="text-end">{{ number_format((float) $party->net_total, 2) }}</td>
+        </tr>
+      @empty
+        <tr>
+          <td colspan="6" class="text-center">No party or vendor totals found.</td>
+        </tr>
+      @endforelse
+    </tbody>
+  </table>
+
   <div class="section-title">Accounting Entries</div>
   <table>
     <thead>
@@ -157,15 +193,18 @@
         <th>Reference No</th>
         <th>Branch</th>
         <th>Type</th>
+        <th>Category</th>
         <th>Ledger</th>
         <th>Payment Account</th>
-        <th>Party</th>
+        <th>Party / Vendor</th>
         <th>Receiver GSTIN</th>
         <th>Mode</th>
         <th>Reference</th>
         <th class="text-end">Taxable</th>
         <th class="text-end">GST %</th>
         <th class="text-end">GST</th>
+        <th class="text-end">TDS</th>
+        <th class="text-end">Net</th>
         <th class="text-end">Amount</th>
       </tr>
     </thead>
@@ -177,6 +216,7 @@
           <td>{{ $row->voucher_no }}</td>
           <td>{{ $row->branch_name }}</td>
           <td>{{ ucfirst($row->type) }}</td>
+          <td>{{ $row->category_label }}</td>
           <td>{{ $row->ledger_name }}</td>
           <td>{{ $row->payment_account_name }}</td>
           <td>{{ $row->party_name }}</td>
@@ -186,11 +226,13 @@
           <td class="text-end">{{ number_format((float) $row->effective_taxable_amount, 2) }}</td>
           <td class="text-end">{{ number_format((float) $row->effective_gst_percent, 2) }}</td>
           <td class="text-end">{{ number_format((float) $row->effective_gst_amount, 2) }}</td>
+          <td class="text-end">{{ number_format((float) ($row->effective_tds_amount ?? 0), 2) }}</td>
+          <td class="text-end">{{ number_format(max(0, (float) $row->amount - (float) ($row->effective_tds_amount ?? 0)), 2) }}</td>
           <td class="text-end">{{ number_format((float) $row->amount, 2) }}</td>
         </tr>
       @empty
         <tr>
-          <td colspan="15" class="text-center">No accounting data found.</td>
+          <td colspan="18" class="text-center">No accounting data found.</td>
         </tr>
       @endforelse
     </tbody>

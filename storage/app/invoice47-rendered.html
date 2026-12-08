@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <title>Tax Invoice</title>
+  <style>
+    @page {
+      margin: 8mm;
+    }
+
+    body {
+      font-family: DejaVu Sans, sans-serif;
+      font-size: 11px;
+      color: #111;
+      margin: 0;
+      line-height: 1.3;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+
+    th,
+    td {
+      border: 1px solid #000;
+      padding: 4px 6px;
+      vertical-align: top;
+    }
+
+    .no-border,
+    .no-border td,
+    .no-border th {
+      border: none !important;
+    }
+
+    .right {
+      text-align: right;
+    }
+
+    .center {
+      text-align: center;
+    }
+
+    .bold {
+      font-weight: 700;
+    }
+
+    .nowrap {
+      white-space: nowrap;
+    }
+
+    .company-name {
+      font-size: 15px;
+      font-weight: 700;
+      line-height: 1.15;
+    }
+
+    .title-box {
+      font-size: 18px;
+      font-weight: 700;
+      text-align: center;
+      line-height: 1.2;
+    }
+
+    .small {
+      font-size: 10px;
+      line-height: 1.35;
+    }
+
+    .head,
+    .items-head th,
+    .tax-head {
+      background: #f3f3f3;
+      font-weight: 700;
+    }
+
+    .items-table th,
+    .items-table td,
+    .summary-table td,
+    .tax-box th,
+    .tax-box td {
+      font-size: 10px;
+    }
+
+    .items-head th {
+      text-align: center;
+      vertical-align: middle;
+    }
+
+    .item-desc {
+      line-height: 1.45;
+    }
+
+    .blank-row {
+      height: 24px;
+    }
+
+    .summary-table td {
+      padding: 4px 6px;
+    }
+
+    .summary-total {
+      font-size: 18px;
+      font-weight: 700;
+      text-align: center;
+      padding: 10px 8px !important;
+    }
+
+    .terms-list {
+      font-size: 10px;
+      line-height: 1.45;
+    }
+
+    .logo {
+      width: 120px;
+      max-height: 105px;
+      object-fit: contain;
+    }
+
+    .sign {
+      width: 120px;
+      max-height: 70px;
+      object-fit: contain;
+    }
+
+    .qr {
+      width: 95px;
+      height: 95px;
+      object-fit: contain;
+    }
+
+    .tax-box {
+      margin-top: 8px;
+    }
+
+    .thank-you {
+      text-align: center;
+      font-size: 14px;
+      padding: 10px 8px;
+      font-weight: 500;
+    }
+
+    .mt-8 {
+      margin-top: 8px;
+    }
+  </style>
+</head>
+
+<body>
+  
+  <table>
+    <tr>
+      <td style="width:18%; text-align:center; vertical-align:middle;">
+                  <img src="C:\Users\VenkatesanP\Documents\GitHub\POS-app\public\assets/img/nextgen_pro.png" alt="Company Logo" class="logo">
+              </td>
+
+      <td style="width:47%; vertical-align:top;">
+        <div class="company-name">NEXTGEN PRO KITCHEN SOLUTIONS PRIVATE LIMITED</div>
+        <div class="small" style="margin-top:6px;">
+          # 8/88, VALLUVAR STREET, PALLAVARAM, CHENNAI - 600 043<br>
+          GSTIN : 33AALCN3025E1ZU<br>
+          Phone : +91 95 14 14 68 68<br>
+          Email : sales@ngpks.com<br>
+          Website : www.ngpks.com
+        </div>
+      </td>
+
+      <td style="width:35%; padding:0; vertical-align:top;">
+        <div class="title-box" style="border-bottom:1px solid #000; padding:10px 6px;">TAX INVOICE</div>
+        <div class="small" style="padding:8px 10px; line-height:1.7;">
+          <div>Date : <strong>15/04/2026</strong></div>
+          <div>Invoice Number : <strong>NGP-INV-00047</strong></div>
+          <div>Payment Mode : <strong>CASH</strong></div>
+          <div>Place Of Supply : <strong>Tamil Nadu</strong></div>
+          <div>Sales Person : <strong>Business Admin</strong></div>
+        </div>
+      </td>
+    </tr>
+  </table>
+
+  <table class="mt-8">
+    <tr class="head">
+      <td style="width:50%;">BILL TO</td>
+      <td style="width:50%;">SHIP TO</td>
+    </tr>
+    <tr>
+      <td>
+        <strong>Pix Waves</strong><br>
+        indira nagar , ambattur<br>
+        <span class="small">
+          GSTIN : -
+          &nbsp;&nbsp;&nbsp;
+          Phone : 08073646078
+        </span>
+      </td>
+      <td>
+        <strong>Pix Waves</strong><br>
+        indira nagar , ambattur<br>
+        <span class="small">
+          GSTIN : -
+          &nbsp;&nbsp;&nbsp;
+          Phone : 08073646078
+        </span>
+      </td>
+    </tr>
+  </table>
+
+  <table class="items-table mt-8">
+    <thead>
+              <tr class="items-head">
+          <th rowspan="2" style="width:5%;">#</th>
+          <th rowspan="2" style="width:34%;">ITEM &amp; DESCRIPTION / PER RATE</th>
+          <th rowspan="2" style="width:11%;">MODEL<br>NUMBER</th>
+          <th rowspan="2" style="width:7%;">Qty</th>
+          <th rowspan="2" style="width:10%;">Discount<br>Amount</th>
+          <th rowspan="2" style="width:11%;">Taxable</th>
+          <th colspan="2" style="width:12%;">CGST</th>
+          <th colspan="2" style="width:12%;">SGST</th>
+          <th rowspan="2" style="width:10%;">Amount</th>
+        </tr>
+        <tr class="items-head">
+          <th>%</th>
+          <th>Amt</th>
+          <th>%</th>
+          <th>Amt</th>
+        </tr>
+          </thead>
+
+    <tbody>
+              
+        <tr>
+          <td class="center">1</td>
+          <td class="item-desc">
+            <strong>CONICAL COLLANDER 28 CM (4 LTR)</strong><br>
+            Per Rate : 984.00
+                      </td>
+          <td class="center">7233/28</td>
+          <td class="center nowrap">1</td>
+          <td class="right nowrap">196.80</td>
+          <td class="right nowrap">787.20</td>
+
+                      <td class="center nowrap">2.5%</td>
+            <td class="right nowrap">19.68</td>
+            <td class="center nowrap">2.5%</td>
+            <td class="right nowrap">19.68</td>
+          
+          <td class="right nowrap">826.56</td>
+        </tr>
+              
+        <tr>
+          <td class="center">2</td>
+          <td class="item-desc">
+            <strong>MEDIUM SAUCE PAN 26CM W/O LID (7.5 LTR)</strong><br>
+            Per Rate : 2,643.00
+                      </td>
+          <td class="center">7230/SP/26</td>
+          <td class="center nowrap">1</td>
+          <td class="right nowrap">500.06</td>
+          <td class="right nowrap">2,142.94</td>
+
+                      <td class="center nowrap">2.5%</td>
+            <td class="right nowrap">53.58</td>
+            <td class="center nowrap">2.5%</td>
+            <td class="right nowrap">53.58</td>
+          
+          <td class="right nowrap">2,250.09</td>
+        </tr>
+      
+      <tr>
+        <td colspan="10" class="right bold">Discount</td>
+        <td class="right bold">696.86</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <table class="mt-8">
+    <tr>
+      <td style="width:55%; padding:0;">
+        <table class="no-border">
+          <tr>
+            <td style="border-bottom:1px solid #000 !important; padding:6px;">
+              <div class="bold">Total Amount (in words)</div>
+              <div style="margin-top:4px;">Three thousand seventy-seven Rupees Only</div>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:6px;">
+              <table class="no-border">
+                <tr>
+                  <td style="width:68%; vertical-align:top;">
+                    <div class="bold" style="margin-bottom:6px;">Bank Details</div>
+                    <div class="small">
+                      <strong>Name:</strong> NEXTGEN PRO KITCHEN SOLUTIONS PRIVATE LIMITED<br>
+                      <strong>Account No:</strong> 925020009586482<br>
+                      <strong>IFSC Code:</strong> UTIB0006049<br>
+                      <strong>Bank:</strong> AXIS BANK - CHROMPT RADHA NAGAR
+                                              <br><strong>UPI ID:</strong> mab.037349060490006@axisbank
+                                          </div>
+                  </td>
+                  <td style="width:32%; text-align:center; vertical-align:top;">
+                                          <img src="C:\Users\VenkatesanP\Documents\GitHub\POS-app\public\assets/img/upi_qr.png" alt="UPI QR" class="qr"><br>
+                                        <div class="small bold" style="margin-top:4px;">UPI QR Code</div>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+        </table>
+      </td>
+
+      <td style="width:45%; padding:0;">
+        <table class="summary-table">
+          <tr>
+            <td class="right bold" style="width:70%;">TAXABLE AMOUNT</td>
+            <td class="right bold">2,930.14</td>
+          </tr>
+                      <tr>
+              <td class="right">CGST</td>
+              <td class="right">73.26</td>
+            </tr>
+            <tr>
+              <td class="right">SGST</td>
+              <td class="right">73.26</td>
+            </tr>
+                    <tr>
+            <td class="right">Rounding</td>
+            <td class="right">0.35</td>
+          </tr>
+          <tr>
+            <td class="right">Paid Amount</td>
+            <td class="right">3,077.00</td>
+          </tr>
+          <tr>
+            <td class="right">Balance Amount</td>
+            <td class="right">0.00</td>
+          </tr>
+          <tr>
+            <td colspan="2" class="summary-total">TOTAL : Rs. 3,077.00</td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+
+  <table class="tax-box">
+    <tr class="tax-head">
+      <th style="width:20%;">HSN/SAC</th>
+      <th style="width:21%;">Taxable Value</th>
+              <th colspan="2" style="width:18%;">CGST</th>
+        <th colspan="2" style="width:18%;">SGST</th>
+            <th style="width:15%;">Total Tax Amount</th>
+    </tr>
+    <tr class="tax-head">
+      <th></th>
+      <th></th>
+              <th>Rate</th>
+        <th>Amount</th>
+        <th>Rate</th>
+        <th>Amount</th>
+            <th></th>
+    </tr>
+
+          <tr>
+        <td class="right">73239390</td>
+        <td class="right">787.20</td>
+                  <td class="center">2.5%</td>
+          <td class="right">19.68</td>
+          <td class="center">2.5%</td>
+          <td class="right">19.68</td>
+                <td class="right bold">39.36</td>
+      </tr>
+          <tr>
+        <td class="right">73239390</td>
+        <td class="right">2,142.94</td>
+                  <td class="center">2.5%</td>
+          <td class="right">53.58</td>
+          <td class="center">2.5%</td>
+          <td class="right">53.58</td>
+                <td class="right bold">107.15</td>
+      </tr>
+    
+    <tr>
+      <td class="right bold">Total</td>
+      <td class="right bold">2,930.14</td>
+              <td></td>
+        <td class="right bold">73.26</td>
+        <td></td>
+        <td class="right bold">73.26</td>
+            <td class="right bold">146.51</td>
+    </tr>
+  </table>
+
+  <table class="mt-8">
+    <tr>
+      <td style="width:65%;">
+        <div class="bold" style="margin-bottom:6px;">Terms and Conditions</div>
+        <div class="terms-list">
+          - No warranty applicable for these products.<br />
+- Goods once sold will not be accepted for return or exchange.<br />
+- Transportation charges shall be borne by the customer (To-Pay basis).<br />
+- Any physical damage is not covered under warranty.
+        </div>
+      </td>
+      <td style="width:35%; text-align:center; vertical-align:bottom;">
+                  <img src="C:\Users\VenkatesanP\Documents\GitHub\POS-app\public\assets/img/s_admin_sign.png" alt="Signature" class="sign"><br>
+                <div class="small" style="margin-top:4px;">Authorized Signature</div>
+      </td>
+    </tr>
+  </table>
+
+  <table class="mt-8">
+    <tr>
+      <td class="thank-you">Thank you for your business - we truly appreciate your trust.</td>
+    </tr>
+  </table>
+</body>
+
+</html>

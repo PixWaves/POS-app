@@ -38,7 +38,7 @@ class PurchaseNeededController extends Controller
             $search = trim((string) $request->search);
             $query->where(function ($builder) use ($search) {
                 $builder->where('products.name', 'like', "%{$search}%")
-                    ->orWhere('products.sku', 'like', "%{$search}%")
+                    ->orWhere('products.item_code', 'like', "%{$search}%")
                     ->orWhere('products.model_no', 'like', "%{$search}%");
             });
         }

@@ -11,7 +11,14 @@ class VoucherNumberService
     {
         $voucherDate = $date ? Carbon::parse($date) : now();
         $year = $voucherDate->format('Y');
-        $prefix = $type === 'expense' ? 'EXP' : 'INC';
+        $prefix = match ($type) {
+            'asset' => 'AST',
+            'liability' => 'LIA',
+            'income' => 'INC',
+            'expense' => 'EXP',
+            'equity' => 'EQT',
+            default => 'JNL',
+        };
 
         $latest = Voucher::query()
             ->where('business_id', $businessId)

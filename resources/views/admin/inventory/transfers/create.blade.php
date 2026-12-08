@@ -103,7 +103,7 @@
                 <thead class="table-light">
                   <tr>
                     <th style="width:34%">Product</th>
-                    <th>SKU</th>
+                    <th>Item Code</th>
                     <th>Model</th>
                     <th>Qty</th>
                     <th>Unit Cost</th>
@@ -118,7 +118,7 @@
                         <select name="items[{{ $index }}][product_id]" class="form-select product-select" required>
                           <option value="">Select Product</option>
                           @foreach ($products as $product)
-                            <option value="{{ $product['id'] }}" data-sku="{{ $product['sku'] }}"
+                            <option value="{{ $product['id'] }}" data-item-code="{{ $product['item_code'] }}"
                               data-model="{{ $product['model_no'] }}"
                               data-cost="{{ $product['purchase_price'] }}" data-stock="{{ $product['current_stock'] }}"
                               @selected((string) ($item['product_id'] ?? '') === (string) $product['id'])>
@@ -127,7 +127,7 @@
                           @endforeach
                         </select>
                       </td>
-                      <td><input type="text" class="form-control sku-display" readonly></td>
+                      <td><input type="text" class="form-control item-code-display" readonly></td>
                       <td><input type="text" class="form-control model-display" readonly></td>
                       <td><input type="number" step="1" min="1" name="items[{{ $index }}][qty]"
                           class="form-control qty-input" value="{{ $item['qty'] ?? 1 }}" required></td>
@@ -190,7 +190,7 @@
         products.forEach(product => {
           const selected = String(selectedValue) === String(product.id) ? 'selected' : '';
           html += `
-            <option value="${product.id}" data-sku="${escapeHtml(product.sku)}" data-model="${escapeHtml(product.model_no)}"
+            <option value="${product.id}" data-item-code="${escapeHtml(product.item_code)}" data-model="${escapeHtml(product.model_no)}"
               data-cost="${product.purchase_price}" data-stock="${product.current_stock}" ${selected}>
               ${escapeHtml(product.name)} (Stock: ${Math.round(Number(product.current_stock || 0))})
             </option>
@@ -203,7 +203,7 @@
         return `
           <tr>
             <td><select name="items[${index}][product_id]" class="form-select product-select" required>${buildOptions()}</select></td>
-            <td><input type="text" class="form-control sku-display" readonly></td>
+            <td><input type="text" class="form-control item-code-display" readonly></td>
             <td><input type="text" class="form-control model-display" readonly></td>
             <td><input type="number" step="1" min="1" name="items[${index}][qty]" class="form-control qty-input" value="1" required></td>
             <td><input type="number" step="0.01" min="0" name="items[${index}][unit_cost]" class="form-control cost-input" value="0"></td>
@@ -232,13 +232,13 @@
       function updateRow(row, forceCost = false) {
         const select = row.querySelector('.product-select');
         const option = select.options[select.selectedIndex];
-        const skuDisplay = row.querySelector('.sku-display');
+        const itemCodeDisplay = row.querySelector('.item-code-display');
         const modelDisplay = row.querySelector('.model-display');
         const qtyInput = row.querySelector('.qty-input');
         const costInput = row.querySelector('.cost-input');
         const amountDisplay = row.querySelector('.amount-display');
 
-        skuDisplay.value = option?.dataset?.sku || '';
+        itemCodeDisplay.value = option?.dataset?.itemCode || '';
         modelDisplay.value = option?.dataset?.model || '';
 
         if (select.value && (forceCost || !costInput.value || parseFloat(costInput.value) === 0)) {

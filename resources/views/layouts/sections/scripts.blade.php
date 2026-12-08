@@ -55,6 +55,35 @@
   </script>
 @endif
 
+<script>
+  document.addEventListener('focusout', function (event) {
+    const input = event.target;
+    if (!(input instanceof HTMLInputElement) || input.readOnly || input.disabled) {
+      return;
+    }
+
+    const isMoney = input.classList.contains('js-money')
+      || input.getAttribute('inputmode') === 'decimal'
+      || input.getAttribute('step') === '0.01';
+
+    if (!isMoney) {
+      return;
+    }
+
+    const raw = String(input.value || '').replace(/,/g, '').trim();
+    if (raw === '') {
+      return;
+    }
+
+    const parsed = parseFloat(raw);
+    if (Number.isNaN(parsed)) {
+      return;
+    }
+
+    input.value = (Math.round((parsed + Number.EPSILON) * 100) / 100).toFixed(2);
+  }, true);
+</script>
+
 <!-- BEGIN: Page JS-->
 @yield('page-script')
 <!-- END: Page JS-->
@@ -62,3 +91,78 @@
 <!-- app JS -->
 @vite(['resources/js/app.js'])
 <!-- END: app JS-->
+
+@auth
+  <script>
+    (() => {
+      const timeoutMs = {{ (int) config('session.inactivity_timeout', 600) * 1000 }};
+      const keepAliveUrl = @json(route('session.keep-alive'));
+      const expireUrl = @json(route('session.expire'));
+      const expiredRedirectUrl = @json(route('session.expired'));
+      const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || '';
+      const nativeFetch = window.fetch.bind(window);
+      let timer;
+      let lastKeepAlive = 0;
+
+      const submitExpiry = () => {
+        const form = document.createElement('form');
+        form.method = 'POST';
+        form.action = expireUrl;
+        form.innerHTML = `<input type="hidden" name="_token" value="${csrfToken}">`;
+        document.body.appendChild(form);
+        form.submit();
+      };
+
+      const scheduleExpiry = () => {
+        window.clearTimeout(timer);
+        timer = window.setTimeout(submitExpiry, timeoutMs);
+      };
+
+      const recordActivity = (notifyServer = true) => {
+        scheduleExpiry();
+
+        const now = Date.now();
+        if (!notifyServer || now - lastKeepAlive < 60000) return;
+
+        lastKeepAlive = now;
+        nativeFetch(keepAliveUrl, {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: {
+            'X-CSRF-TOKEN': csrfToken,
+            'X-Requested-With': 'XMLHttpRequest',
+            'Accept': 'application/json'
+          }
+        }).then(response => {
+          if (response.status === 401) window.location.assign(expiredRedirectUrl);
+        }).catch(() => {});
+      };
+
+      ['click', 'keydown', 'pointerdown', 'touchstart'].forEach(eventName => {
+        document.addEventListener(eventName, () => recordActivity(true), { passive: true });
+      });
+
+      window.fetch = (...args) => {
+        recordActivity(false);
+        return nativeFetch(...args).then(response => {
+          if (response.status === 401 && response.headers.get('content-type')?.includes('application/json')) {
+            response.clone().json().then(payload => {
+              if (payload?.code === 'SESSION_EXPIRED') window.location.assign(expiredRedirectUrl);
+            }).catch(() => {});
+          }
+          return response;
+        });
+      };
+
+      const nativeXhrSend = window.XMLHttpRequest?.prototype.send;
+      if (nativeXhrSend) {
+        window.XMLHttpRequest.prototype.send = function(...args) {
+          recordActivity(false);
+          return nativeXhrSend.apply(this, args);
+        };
+      }
+
+      scheduleExpiry();
+    })();
+  </script>
+@endauth

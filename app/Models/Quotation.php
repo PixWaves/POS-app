@@ -11,6 +11,7 @@ class Quotation extends Model
 
     protected $fillable = [
         'business_id',
+        'branch_id',
         'quotation_no',
         'quotation_date',
         'expiry_date',
@@ -23,6 +24,11 @@ class Quotation extends Model
         'billing_address',
         'shipping_address',
         'shipping_name',
+        'invoice_format',
+        'payment_mode',
+        'credit_period_days',
+        'cash_discount',
+        'attach_warranty_letter',
         'subtotal',
         'discount_total',
         'tax_total',
@@ -57,6 +63,9 @@ class Quotation extends Model
             'round_off' => 'decimal:2',
             'grand_total' => 'decimal:2',
             'overall_tax_percent' => 'decimal:2',
+            'cash_discount' => 'decimal:2',
+            'credit_period_days' => 'integer',
+            'attach_warranty_letter' => 'boolean',
         ];
     }
 
@@ -68,6 +77,11 @@ class Quotation extends Model
     public function business()
     {
         return $this->belongsTo(Business::class);
+    }
+
+    public function branch()
+    {
+        return $this->belongsTo(Branch::class);
     }
 
       public function customer()

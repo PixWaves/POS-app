@@ -2,13 +2,34 @@
 
 @section('title', 'Voucher Details')
 
+@section('vendor-style')
+  @vite(['resources/assets/vendor/libs/sweetalert2/sweetalert2.scss'])
+@endsection
+
+@section('vendor-script')
+  @vite(['resources/assets/vendor/libs/sweetalert2/sweetalert2.js'])
+@endsection
+
 @section('content')
   @php
-    $money = fn ($value) => 'Rs. ' . number_format((float) $value, 2);
+    $currencySymbol = auth()->user()->business?->currency_symbol ?: html_entity_decode('&#8377;', ENT_QUOTES, 'UTF-8');
+    $money = fn ($value) => $currencySymbol . ' ' . number_format((float) $value, 2);
     $voucherRouteParams = array_merge($routeParams, ['voucher' => $voucher->id]);
+    $badgeClass = match ($voucher->type) {
+        'asset' => 'info',
+        'liability' => 'warning',
+        'income' => 'success',
+        'expense' => 'danger',
+        'equity' => 'primary',
+        default => 'secondary',
+    };
   @endphp
 
   <div class="row g-4">
+    <div class="col-12">
+      @include('components.app-alerts')
+    </div>
+
     <div class="col-12">
       <div class="card">
         <div class="card-header border-bottom">
@@ -23,7 +44,13 @@
                   PDF
                 </a>
               @endif
-              @if ($canManageVouchers && \Illuminate\Support\Facades\Route::has($rolePrefix . '.vouchers.edit'))
+              @if (\Illuminate\Support\Facades\Route::has($rolePrefix . '.vouchers.print'))
+                <a href="{{ route($rolePrefix . '.vouchers.print', $voucherRouteParams) }}" class="btn btn-label-dark"
+                  target="_blank">
+                  Print
+                </a>
+              @endif
+              @if ($canManageVouchers && !$voucher->is_system_generated && \Illuminate\Support\Facades\Route::has($rolePrefix . '.vouchers.edit'))
                 <a href="{{ route($rolePrefix . '.vouchers.edit', $voucherRouteParams) }}" class="btn btn-primary">
                   Edit
                 </a>
@@ -50,10 +77,18 @@
                 <div class="col-md-4">
                   <div class="text-muted small">Voucher Type</div>
                   <div>
-                    <span class="badge bg-{{ $voucher->type === 'income' ? 'success' : 'danger' }}">
+                    <span class="badge bg-{{ $badgeClass }}">
                       {{ ucfirst($voucher->type) }}
                     </span>
                   </div>
+                </div>
+                <div class="col-md-4">
+                  <div class="text-muted small">Voucher Category</div>
+                  <div class="fw-semibold">{{ $voucher->category_label }}</div>
+                </div>
+                <div class="col-md-4">
+                  <div class="text-muted small">Entry Source</div>
+                  <div class="fw-semibold">{{ $voucher->is_system_generated ? 'Auto Generated' : 'Manual Voucher' }}</div>
                 </div>
                 <div class="col-md-4">
                   <div class="text-muted small">Branch</div>
@@ -71,9 +106,17 @@
                   <div class="text-muted small">Payment Account</div>
                   <div class="fw-semibold">{{ optional($voucher->paymentAccount)->name ?: '-' }}</div>
                 </div>
+                <div class="col-md-4">
+                  <div class="text-muted small">Counterparty Ledger</div>
+                  <div class="fw-semibold">{{ optional($voucher->counterpartyLedger)->name ?: '-' }}</div>
+                </div>
+                <div class="col-md-4">
+                  <div class="text-muted small">Secondary Ledger</div>
+                  <div class="fw-semibold">{{ optional($voucher->secondaryLedger)->name ?: '-' }}</div>
+                </div>
                 <div class="col-md-6">
-                  <div class="text-muted small">Party Name</div>
-                  <div class="fw-semibold">{{ $voucher->party_name ?: '-' }}</div>
+                  <div class="text-muted small">Party / Vendor Name</div>
+                  <div class="fw-semibold">{{ $voucher->display_party_name }}</div>
                 </div>
                 <div class="col-md-6">
                   <div class="text-muted small">Receiver GSTIN</div>
@@ -103,6 +146,26 @@
                   <div class="text-muted small">GST Amount</div>
                   <div class="fw-semibold">{{ $money($voucher->effective_gst_amount) }}</div>
                 </div>
+                <div class="col-md-4">
+                  <div class="text-muted small">TDS %</div>
+                  <div class="fw-semibold">{{ number_format((float) $voucher->effective_tds_percent, 2) }}</div>
+                </div>
+                <div class="col-md-4">
+                  <div class="text-muted small">TDS Amount</div>
+                  <div class="fw-semibold">{{ $money($voucher->effective_tds_amount) }}</div>
+                </div>
+                <div class="col-md-4">
+                  <div class="text-muted small">Net After TDS</div>
+                  <div class="fw-semibold">{{ $money($voucher->net_amount_after_tds) }}</div>
+                </div>
+                <div class="col-md-4">
+                  <div class="text-muted small">Principal Amount</div>
+                  <div class="fw-semibold">{{ $money($voucher->principal_amount ?? 0) }}</div>
+                </div>
+                <div class="col-md-4">
+                  <div class="text-muted small">Interest Amount</div>
+                  <div class="fw-semibold">{{ $money($voucher->interest_amount ?? 0) }}</div>
+                </div>
                 <div class="col-12">
                   <div class="text-muted small">Narration</div>
                   <div class="border rounded p-3 bg-label-secondary">
@@ -113,7 +176,7 @@
                   <div class="text-muted small">Attachment</div>
                   <div class="fw-semibold">
                     @if ($voucher->attachment_path)
-                      <a href="{{ asset('storage/' . $voucher->attachment_path) }}" target="_blank">Open Attachment</a>
+                      <a href="{{ \Illuminate\Support\Facades\Route::has($rolePrefix . '.vouchers.attachment') ? route($rolePrefix . '.vouchers.attachment', $voucherRouteParams) : asset('storage/' . $voucher->attachment_path) }}" target="_blank">Open Attachment</a>
                     @else
                       -
                     @endif
@@ -129,9 +192,9 @@
                 <div class="text-muted small mb-2">Amount in Words</div>
                 <div class="fw-semibold mb-4">{{ $voucher->amount_in_words ?: '-' }}</div>
 
-                @if ($canManageVouchers && \Illuminate\Support\Facades\Route::has($rolePrefix . '.vouchers.destroy'))
+                @if ($canManageVouchers && !$voucher->is_system_generated && \Illuminate\Support\Facades\Route::has($rolePrefix . '.vouchers.destroy'))
                   <form action="{{ route($rolePrefix . '.vouchers.destroy', $voucherRouteParams) }}" method="POST"
-                    onsubmit="return confirm('Delete this voucher?');">
+                    class="confirm-delete-voucher">
                     @csrf
                     @method('DELETE')
                     <button type="submit" class="btn btn-outline-danger w-100">Delete Voucher</button>
@@ -143,5 +206,86 @@
         </div>
       </div>
     </div>
+
+    <div class="col-12">
+      <div class="card">
+        <div class="card-header border-bottom">
+          <h5 class="card-title mb-0">Journal Lines</h5>
+        </div>
+        <div class="table-responsive">
+          <table class="table table-bordered align-middle mb-0">
+            <thead>
+              <tr>
+                <th>Account</th>
+                <th>Narration</th>
+                <th class="text-end">Debit</th>
+                <th class="text-end">Credit</th>
+              </tr>
+            </thead>
+            <tbody>
+              @forelse (($accountingTransaction?->lines ?? collect()) as $line)
+                <tr>
+                  <td>{{ $line->account?->name ?: '-' }}</td>
+                  <td>{{ $line->narration ?: '-' }}</td>
+                  <td class="text-end">{{ number_format((float) $line->debit, 2) }}</td>
+                  <td class="text-end">{{ number_format((float) $line->credit, 2) }}</td>
+                </tr>
+              @empty
+                <tr>
+                  <td colspan="4" class="text-center text-muted">No journal lines found for this voucher.</td>
+                </tr>
+              @endforelse
+            </tbody>
+            @if ($accountingTransaction)
+              <tfoot>
+                <tr>
+                  <th colspan="2" class="text-end">Totals</th>
+                  <th class="text-end">{{ number_format((float) $accountingTransaction->total_debit, 2) }}</th>
+                  <th class="text-end">{{ number_format((float) $accountingTransaction->total_credit, 2) }}</th>
+                </tr>
+              </tfoot>
+            @endif
+          </table>
+        </div>
+      </div>
+    </div>
   </div>
+@endsection
+
+@section('page-script')
+  <script>
+    document.addEventListener('DOMContentLoaded', function() {
+      document.querySelectorAll('.confirm-delete-voucher').forEach(form => {
+        form.addEventListener('submit', function(event) {
+          if (typeof Swal === 'undefined') {
+            if (!window.confirm('Delete this voucher?')) {
+              event.preventDefault();
+            }
+            return;
+          }
+
+          event.preventDefault();
+
+          Swal.fire({
+            title: 'Delete voucher?',
+            text: 'This will remove the voucher and its journal lines.',
+            icon: 'warning',
+            showCancelButton: true,
+            confirmButtonText: 'Yes, delete',
+            cancelButtonText: 'Cancel',
+            reverseButtons: true,
+            customClass: {
+              confirmButton: 'btn btn-danger me-2',
+              cancelButton: 'btn btn-label-secondary'
+            },
+            buttonsStyling: false
+          }).then(result => {
+            if (result.isConfirmed) {
+              HTMLFormElement.prototype.submit.call(form);
+            }
+          });
+        });
+      });
+    });
+  </script>
 @endsection

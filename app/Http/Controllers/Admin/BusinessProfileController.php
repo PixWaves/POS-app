@@ -25,11 +25,11 @@ class BusinessProfileController extends Controller
         abort_if(! $business, 404, 'Business not found.');
 
         $currencyMap = [
-            'INR' => '₹',
+            'INR' => "\u{20B9}",
             'USD' => '$',
-            'EUR' => '€',
-            'AED' => 'د.إ',
-            'SAR' => '﷼',
+            'EUR' => "\u{20AC}",
+            'AED' => "\u{062F}.\u{0625}",
+            'SAR' => "\u{FDFC}",
         ];
 
         try {
@@ -60,6 +60,7 @@ class BusinessProfileController extends Controller
                 'invoice_prefix' => $request->invoice_prefix,
                 'invoice_start_number' => $request->invoice_start_number ?? 1,
                 'invoice_due_days' => $request->invoice_due_days ?? 0,
+                'invoice_print_type' => $request->invoice_print_type,
                 'invoice_footer' => $request->invoice_footer,
                 'invoice_terms' => $request->invoice_terms,
 
@@ -80,7 +81,20 @@ class BusinessProfileController extends Controller
                 'whatsapp_template_name' => $request->whatsapp_template_name,
                 'whatsapp_template_language' => $request->whatsapp_template_language,
                 'whatsapp_invoice_template' => $request->whatsapp_invoice_template,
+                'eway_enabled' => $request->boolean('eway_enabled'),
+                'eway_base_url' => $request->eway_base_url,
+                'eway_generate_path' => $request->eway_generate_path ?: '/eway-bills',
+                'eway_gstin' => strtoupper((string) $request->eway_gstin) ?: null,
+                'eway_state_code' => $request->eway_state_code,
+                'eway_pincode' => $request->eway_pincode,
+                'eway_timeout' => $request->eway_timeout ?: 30,
             ];
+
+            foreach (['eway_api_key', 'eway_client_id', 'eway_client_secret', 'eway_auth_token'] as $secretField) {
+                if ($request->filled($secretField)) {
+                    $data[$secretField] = $request->input($secretField);
+                }
+            }
 
             $existingColumns = array_flip(Schema::getColumnListing($business->getTable()));
             $data = array_intersect_key($data, $existingColumns);
@@ -91,6 +105,14 @@ class BusinessProfileController extends Controller
                 }
 
                 $data['logo'] = $request->file('logo')->store('business-logos', 'public');
+            }
+
+            if ($request->hasFile('warranty_letter') && isset($existingColumns['warranty_letter_path'])) {
+                if ($business->warranty_letter_path && Storage::disk('public')->exists($business->warranty_letter_path)) {
+                    Storage::disk('public')->delete($business->warranty_letter_path);
+                }
+
+                $data['warranty_letter_path'] = $request->file('warranty_letter')->store('warranty-letters', 'public');
             }
 
             $business->update($data);

@@ -60,13 +60,14 @@
     content="{{ config('variables.templateDescription') ? config('variables.templateDescription') : '' }}" />
   <meta property="og:site_name"
     content="{{ config('variables.creatorName') ? config('variables.creatorName') : '' }}" />
-  <meta name="robots" content="noindex, nofollow" />
+  <meta name="author" content="PIX Waves Private Limited" />
+  <meta name="robots" content="index, follow" />
   <!-- laravel CRUD token -->
   <meta name="csrf-token" content="{{ csrf_token() }}" />
   <!-- Canonical SEO -->
   <link rel="canonical" href="{{ config('variables.productPage') ? config('variables.productPage') : '' }}" />
   <!-- Favicon -->
-  <link rel="icon" type="image/x-icon" href="{{ asset('assets/img/favicon/favicon.ico') }}" />
+  <link rel="icon" type="image/png" href="{{ asset('assets/img/favicon/fav_icon.png') }}" />
 
   <!-- Include Styles -->
   <!-- $isFront is used to append the front layout styles only on the front layout otherwise the variable will be blank -->

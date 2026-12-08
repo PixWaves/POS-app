@@ -14,27 +14,7 @@
         <div class="card-body">
           <form method="POST" action="{{ route($rolePrefix . '.inventory.categories.store', $routeParams) }}">
             @csrf
-            <div class="mb-3">
-              <label class="form-label">Category Name</label>
-              <input type="text" name="name" class="form-control @error('name') is-invalid @enderror"
-                value="{{ old('name', $category->name) }}" required>
-              @error('name')
-                <div class="invalid-feedback">{{ $message }}</div>
-              @enderror
-            </div>
-            <div class="mb-3">
-              <label class="form-label">Code</label>
-              <input type="text" name="code" class="form-control @error('code') is-invalid @enderror"
-                value="{{ old('code', $category->code) }}" required>
-              @error('code')
-                <div class="invalid-feedback">{{ $message }}</div>
-              @enderror
-            </div>
-            <div class="form-check form-switch mb-4">
-              <input class="form-check-input" type="checkbox" name="status" value="1" id="category_status"
-                @checked(old('status', $category->status ?? true))>
-              <label class="form-check-label" for="category_status">Active Category</label>
-            </div>
+            @include('admin.inventory.categories._form')
             <div class="d-flex justify-content-end gap-2">
               <a href="{{ route($rolePrefix . '.inventory.categories.index', $routeParams) }}"
                 class="btn btn-label-secondary">Cancel</a>

@@ -2,21 +2,24 @@
 
 namespace App\Providers;
 
-use Illuminate\Support\ServiceProvider;
-use Illuminate\Support\Facades\Vite;
-use Illuminate\Support\Facades\Schema;
-use Illuminate\Pagination\Paginator;
-
-// ✅ ADD THESE
-use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
+use Illuminate\Pagination\Paginator;
+use Illuminate\Support\Facades\RateLimiter;
+// ✅ ADD THESE
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Vite;
+use Illuminate\Support\ServiceProvider;
+use Laravel\Jetstream\Jetstream;
 
 class AppServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
-        //
+        // The application owns its Blade profile routes. Jetstream's default
+        // Inertia profile route used the same route name and intermittently
+        // redirected users to a frontend stack that is not installed.
+        Jetstream::ignoreRoutes();
     }
 
     public function boot(): void
@@ -28,9 +31,10 @@ class AppServiceProvider extends ServiceProvider
                         ? 'template-customizer-core-css'
                         : (preg_match("/(resources\/assets\/vendor\/scss\/(rtl\/)?theme)-?.*/i", $src)
                             ? 'template-customizer-theme-css'
-                            : '')
+                            : ''),
                 ];
             }
+
             return [];
         });
 

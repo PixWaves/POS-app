@@ -32,17 +32,13 @@ trait RoleBranchSupport
             return is_object($branch) ? (int) $branch->id : (int) $branch;
         }
 
-        if (session()->has('active_branch_id')) {
-            return (int) session('active_branch_id');
-        }
-
         $user = auth()->user();
 
-        if ($user && !empty($user->default_branch_id)) {
-            return (int) $user->default_branch_id;
+        if ($user) {
+            return $user->preferredBranchId(session()->has('active_branch_id') ? (int) session('active_branch_id') : null);
         }
 
-        return Branch::where('business_id', auth()->user()->business_id)
+        return Branch::where('business_id', auth()->user()?->business_id)
             ->where('status', true)
             ->orderBy('id')
             ->value('id');

@@ -1,16 +1,37 @@
 @php
   $selectedBranchId = (string) old('branch_id', $voucher->branch_id ?? $activeBranchId ?? '');
   $selectedBranch = $branches->firstWhere('id', (int) $selectedBranchId);
+  $selectedCategory = old('voucher_category', $voucher->voucher_category ?? ($category ?? (($type ?? 'expense') === 'income' ? 'income_voucher' : 'expense_voucher')));
   $selectedPaymentAccountId = (string) old(
       'payment_account_id',
       $voucher->payment_account_id ?? ($defaultPaymentAccountId ?? ''),
   );
-  $selectedPaymentMode = old('payment_mode', $voucher->payment_mode ?? 'cash');
+  $selectedCounterpartyLedgerId = (string) old('counterparty_ledger_id', $voucher->counterparty_ledger_id ?? '');
+  $selectedSecondaryLedgerId = (string) old('secondary_ledger_id', $voucher->secondary_ledger_id ?? '');
+  $rawPaymentMode = old('payment_mode', $voucher->payment_mode ?? 'cash');
+  $selectedPaymentMode = in_array($rawPaymentMode, ['bank', 'upi', 'card', 'online'], true) ? 'online' : $rawPaymentMode;
+  $selectedOnlineMethod = old('online_method', in_array($rawPaymentMode, ['bank', 'upi', 'card'], true) ? $rawPaymentMode : 'bank');
+  $selectedType = old('type', $voucher->type ?? ($type ?? 'expense'));
   $currentTaxableAmount = old('taxable_amount', isset($voucher) ? $voucher->effective_taxable_amount : '');
   $currentGstPercent = old('gst_percent', isset($voucher) ? $voucher->effective_gst_percent : 0);
   $currentGstAmount = old('gst_amount', isset($voucher) ? $voucher->effective_gst_amount : 0);
+  $currentTdsPercent = old('tds_percent', isset($voucher) ? $voucher->effective_tds_percent : 0);
+  $currentTdsAmount = old('tds_amount', isset($voucher) ? $voucher->effective_tds_amount : 0);
   $currentTotalAmount = old('amount', isset($voucher) ? $voucher->amount : '');
+  $currentGstMode = old('gst_calculation_mode', 'inclusive');
+  $currentPrincipalAmount = old('principal_amount', isset($voucher) ? $voucher->principal_amount : 0);
+  $currentInterestAmount = old('interest_amount', isset($voucher) ? $voucher->interest_amount : 0);
   $paymentModeAccounts = $paymentAccounts->mapWithKeys(fn ($account) => [$account->ledger_type => $account->id]);
+  $ledgerLookupByName = $counterpartyLedgers->mapWithKeys(fn ($ledger) => [$ledger->name => $ledger->id]);
+  $tdsPartyPayload = $tdsParties
+      ->map(function ($party) {
+          return [
+              'name' => $party->business_name,
+              'tds_enabled' => (bool) $party->tds_enabled,
+              'default_tds_percent' => (float) $party->default_tds_percent,
+          ];
+      })
+      ->values();
 @endphp
 
 <div class="row g-3">
@@ -23,15 +44,16 @@
 
   <div class="col-md-3">
     <label class="form-label">Voucher Number</label>
-    <input type="text" class="form-control" value="{{ $nextVoucherNo ?? ($voucher->voucher_no ?? 'Auto Generated') }}"
+    <input type="text" id="voucher_no_preview" class="form-control" value="{{ $nextVoucherNo ?? ($voucher->voucher_no ?? 'Auto Generated') }}"
       readonly>
   </div>
 
   <div class="col-md-3">
-    <label class="form-label">Type <span class="text-danger">*</span></label>
-    <select name="type" id="type" class="form-select" required>
-      <option value="income" @selected(old('type', $voucher->type ?? ($type ?? 'expense')) === 'income')>Income</option>
-      <option value="expense" @selected(old('type', $voucher->type ?? ($type ?? 'expense')) === 'expense')>Expense</option>
+    <label class="form-label">Voucher Category <span class="text-danger">*</span></label>
+    <select name="voucher_category" id="voucher_category" class="form-select" required>
+      @foreach ($voucherCategories as $key => $definition)
+        <option value="{{ $key }}" @selected($selectedCategory === $key)>{{ $definition['label'] }}</option>
+      @endforeach
     </select>
   </div>
 
@@ -50,30 +72,66 @@
     @endif
   </div>
 
+  <div class="col-md-3">
+    <label class="form-label">Account Type <span class="text-danger">*</span></label>
+    <select name="type" id="type" class="form-select" required>
+      <option value="asset" @selected($selectedType === 'asset')>Asset</option>
+      <option value="liability" @selected($selectedType === 'liability')>Liability</option>
+      <option value="income" @selected($selectedType === 'income')>Income</option>
+      <option value="expense" @selected($selectedType === 'expense')>Expense</option>
+      <option value="equity" @selected($selectedType === 'equity')>Equity</option>
+    </select>
+  </div>
+
   <div class="col-md-4">
-    <label class="form-label">Ledger / Account Head <span class="text-danger">*</span></label>
-    <select name="ledger_id" class="form-select" required>
+    <label class="form-label">Primary Ledger / Account Head <span class="text-danger">*</span></label>
+    <select name="ledger_id" id="ledger_id" class="form-select" required>
       <option value="">Select Ledger</option>
       @foreach ($ledgers as $ledger)
-        <option value="{{ $ledger->id }}" @selected((string) old('ledger_id', $voucher->ledger_id ?? '') === (string) $ledger->id)>
-          {{ $ledger->name }}
+        <option value="{{ $ledger->id }}" data-account-type="{{ $ledger->account_type }}"
+          @selected((string) old('ledger_id', $voucher->ledger_id ?? '') === (string) $ledger->id)>
+          {{ $ledger->name }}{{ $ledger->account_type ? ' (' . strtoupper($ledger->account_type) . ')' : '' }}
         </option>
       @endforeach
     </select>
   </div>
 
-  <div class="col-md-4">
+  <div class="col-md-4" id="counterparty_ledger_wrap">
+    <label class="form-label">Counterparty Ledger</label>
+    <select name="counterparty_ledger_id" id="counterparty_ledger_id" class="form-select">
+      <option value="">Select Counterparty Ledger</option>
+      @foreach ($counterpartyLedgers as $ledger)
+        <option value="{{ $ledger->id }}" data-account-type="{{ $ledger->account_type }}"
+          @selected($selectedCounterpartyLedgerId === (string) $ledger->id)>
+          {{ $ledger->name }}{{ $ledger->account_type ? ' (' . strtoupper($ledger->account_type) . ')' : '' }}
+        </option>
+      @endforeach
+    </select>
+    <div class="form-text">Use for receivable, payable, deposit, advance, or non-cash settlement entries.</div>
+  </div>
+
+  <div class="col-md-4" id="payment_mode_wrap">
     <label class="form-label">Payment Mode <span class="text-danger">*</span></label>
     <select name="payment_mode" id="payment_mode" class="form-select" required>
       <option value="cash" @selected($selectedPaymentMode === 'cash')>Cash</option>
-      <option value="bank" @selected($selectedPaymentMode === 'bank')>Bank</option>
-      <option value="upi" @selected($selectedPaymentMode === 'upi')>UPI</option>
+      <option value="online" @selected($selectedPaymentMode === 'online')>Online</option>
+      <option value="credit" @selected($selectedPaymentMode === 'credit') hidden>Credit / Adjustment</option>
     </select>
   </div>
 
-  <div class="col-md-4">
-    <label class="form-label">Cash / Bank / UPI Account <span class="text-danger">*</span></label>
-    <select name="payment_account_id" id="payment_account_id" class="form-select" required>
+  <div class="col-md-4" id="online_method_wrap">
+    <label class="form-label">Online Method</label>
+    <select name="online_method" id="online_method" class="form-select">
+      <option value="bank" @selected($selectedOnlineMethod === 'bank')>Bank</option>
+      <option value="upi" @selected($selectedOnlineMethod === 'upi')>UPI</option>
+      <option value="card" @selected($selectedOnlineMethod === 'card')>Card</option>
+    </select>
+    <div class="form-text">Bank, UPI, and Card use the same online/bank account.</div>
+  </div>
+
+  <div class="col-md-4" id="payment_account_wrap">
+    <label class="form-label">Cash / Online Account</label>
+    <select name="payment_account_id" id="payment_account_id" class="form-select">
       <option value="">Select Payment Account</option>
       @foreach ($paymentAccounts as $account)
         <option value="{{ $account->id }}" data-ledger-type="{{ $account->ledger_type }}"
@@ -87,10 +145,45 @@
     <div id="payment_account_balance_note" class="form-text text-muted"></div>
   </div>
 
+  <div class="col-md-4 d-none" id="secondary_ledger_wrap">
+    <label class="form-label">Secondary Ledger</label>
+    <select name="secondary_ledger_id" id="secondary_ledger_id" class="form-select">
+      <option value="">Select Secondary Ledger</option>
+      @foreach ($counterpartyLedgers as $ledger)
+        <option value="{{ $ledger->id }}" data-account-type="{{ $ledger->account_type }}"
+          @selected($selectedSecondaryLedgerId === (string) $ledger->id)>
+          {{ $ledger->name }}{{ $ledger->account_type ? ' (' . strtoupper($ledger->account_type) . ')' : '' }}
+        </option>
+      @endforeach
+    </select>
+    <div class="form-text">Use this for split postings such as loan interest.</div>
+  </div>
+
+  <div class="col-md-3 d-none" id="principal_amount_wrap">
+    <label class="form-label">Principal Amount</label>
+    <input type="number" step="0.01" min="0" name="principal_amount" id="principal_amount" class="form-control"
+      value="{{ $currentPrincipalAmount }}">
+  </div>
+
+  <div class="col-md-3 d-none" id="interest_amount_wrap">
+    <label class="form-label">Interest Amount</label>
+    <input type="number" step="0.01" min="0" name="interest_amount" id="interest_amount" class="form-control"
+      value="{{ $currentInterestAmount }}">
+  </div>
+
   <div class="col-md-3">
-    <label class="form-label">Total Amount <span class="text-danger">*</span></label>
+    <label class="form-label">Amount <span class="text-danger">*</span></label>
     <input type="number" step="0.01" min="0.01" name="amount" id="amount" class="form-control"
       value="{{ $currentTotalAmount }}" required>
+    <div class="form-text" id="amount_mode_note">Inclusive: amount includes GST.</div>
+  </div>
+
+  <div class="col-md-3">
+    <label class="form-label">GST Calculation</label>
+    <select name="gst_calculation_mode" id="gst_calculation_mode" class="form-select">
+      <option value="inclusive" @selected($currentGstMode === 'inclusive')>Inclusive</option>
+      <option value="exclusive" @selected($currentGstMode === 'exclusive')>Exclusive</option>
+    </select>
   </div>
 
   <div class="col-md-3">
@@ -109,7 +202,12 @@
     <label class="form-label">Taxable Amount</label>
     <input type="number" step="0.01" min="0" name="taxable_amount" id="taxable_amount" class="form-control"
       value="{{ $currentTaxableAmount }}" readonly>
-    <div class="form-text">Auto calculated from total amount and GST.</div>
+    <div class="form-text">TDS is calculated on this amount only.</div>
+  </div>
+
+  <div class="col-md-3">
+    <label class="form-label">Total After GST</label>
+    <input type="text" id="total_after_gst" class="form-control" value="{{ $currentTotalAmount }}" readonly>
   </div>
 
   <div class="col-md-6">
@@ -118,10 +216,36 @@
       value="{{ old('amount') ? '' : ($voucher->amount_in_words ?? '') }}" readonly>
   </div>
 
+  <div class="col-md-6" id="tds_prompt_wrap">
+    <label class="form-label d-block">TDS Hold</label>
+    <button type="button" class="btn btn-label-warning" id="tds_toggle_btn">Apply TDS</button>
+    <div class="form-text">Shown automatically when total amount is 50,000 or above.</div>
+  </div>
+
+  <div class="col-md-3 tds-field">
+    <label class="form-label">TDS %</label>
+    <input type="number" step="0.01" min="0" max="100" name="tds_percent" id="tds_percent" class="form-control"
+      value="{{ $currentTdsPercent }}">
+  </div>
+
+  <div class="col-md-3 tds-field">
+    <label class="form-label">TDS Amount</label>
+    <input type="number" step="0.01" min="0" name="tds_amount" id="tds_amount" class="form-control"
+      value="{{ $currentTdsAmount }}">
+    <div class="form-text">Net after TDS: <span id="net_after_tds">0.00</span></div>
+  </div>
+
   <div class="col-md-6">
-    <label class="form-label">Party Name</label>
-    <input type="text" name="party_name" class="form-control" placeholder="Received from / Paid to"
+    <label class="form-label">Party / Vendor Name</label>
+    <input type="text" name="party_name" id="party_name" class="form-control" placeholder="Customer, vendor, or paid to"
+      list="tds_party_list"
       value="{{ old('party_name', $voucher->party_name ?? '') }}">
+    <datalist id="tds_party_list">
+      @foreach ($tdsParties as $party)
+        <option value="{{ $party->business_name }}">{{ $party->dealer_code }} - {{ ucfirst($party->party_type ?? 'vendor') }}</option>
+      @endforeach
+    </datalist>
+    <div class="form-text">Use the exact vendor or party name for vendor-wise reports.</div>
   </div>
 
   <div class="col-md-6">
@@ -170,13 +294,43 @@
     const taxableInput = document.getElementById('taxable_amount');
     const gstPercentInput = document.getElementById('gst_percent');
     const gstAmountInput = document.getElementById('gst_amount');
+    const gstModeInput = document.getElementById('gst_calculation_mode');
+    const tdsPercentInput = document.getElementById('tds_percent');
+    const tdsAmountInput = document.getElementById('tds_amount');
+    const tdsPromptWrap = document.getElementById('tds_prompt_wrap');
+    const tdsToggleBtn = document.getElementById('tds_toggle_btn');
+    const netAfterTds = document.getElementById('net_after_tds');
     const amountInput = document.getElementById('amount');
+    const amountModeNote = document.getElementById('amount_mode_note');
+    const totalAfterGstInput = document.getElementById('total_after_gst');
     const amountWordsInput = document.getElementById('amount_in_words');
+    const categoryInput = document.getElementById('voucher_category');
+    const typeInput = document.getElementById('type');
+    const ledgerInput = document.getElementById('ledger_id');
+    const counterpartyLedgerInput = document.getElementById('counterparty_ledger_id');
+    const secondaryLedgerInput = document.getElementById('secondary_ledger_id');
+    const principalAmountInput = document.getElementById('principal_amount');
+    const interestAmountInput = document.getElementById('interest_amount');
     const paymentModeInput = document.getElementById('payment_mode');
+    const onlineMethodInput = document.getElementById('online_method');
     const paymentAccountInput = document.getElementById('payment_account_id');
     const paymentAccountNote = document.getElementById('payment_account_balance_note');
+    const counterpartyWrap = document.getElementById('counterparty_ledger_wrap');
+    const paymentModeWrap = document.getElementById('payment_mode_wrap');
+    const onlineMethodWrap = document.getElementById('online_method_wrap');
+    const paymentAccountWrap = document.getElementById('payment_account_wrap');
+    const secondaryLedgerWrap = document.getElementById('secondary_ledger_wrap');
+    const principalAmountWrap = document.getElementById('principal_amount_wrap');
+    const interestAmountWrap = document.getElementById('interest_amount_wrap');
     const referenceNumberInput = document.getElementById('reference_number');
+    const voucherNoPreview = document.getElementById('voucher_no_preview');
+    const voucherDateInput = document.querySelector('[name="voucher_date"]');
+    const partyNameInput = document.getElementById('party_name');
     const paymentModeAccounts = @json($paymentModeAccounts);
+    const ledgerLookupByName = @json($ledgerLookupByName);
+    const voucherCategories = @json($voucherCategories);
+    const tdsParties = @json($tdsPartyPayload);
+    const nextNumberUrl = @json(route($rolePrefix . '.vouchers.next-number', $routeParams));
 
     const ones = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven',
       'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen'
@@ -236,13 +390,13 @@
 
     function syncAmountWords() {
       if (amountInput && amountWordsInput) {
-        amountWordsInput.value = numberToWords(amountInput.value);
+        amountWordsInput.value = numberToWords(totalAfterGstInput?.value || amountInput.value);
       }
     }
 
     function syncReferenceRequired() {
       if (paymentModeInput && referenceNumberInput) {
-        referenceNumberInput.required = ['bank', 'upi'].includes(paymentModeInput.value);
+      referenceNumberInput.required = paymentModeInput.value === 'online';
       }
     }
 
@@ -251,11 +405,19 @@
         return;
       }
 
-      const targetAccountId = String(paymentModeAccounts[paymentModeInput.value] || '');
+      if (paymentModeInput.value === 'credit') {
+        if (force) {
+          paymentAccountInput.value = '';
+        }
+        return;
+      }
+
+      const targetLedgerType = paymentModeInput.value === 'online' ? 'bank' : paymentModeInput.value;
+      const targetAccountId = String(paymentModeAccounts[targetLedgerType] || '');
       const selectedOption = paymentAccountInput.options[paymentAccountInput.selectedIndex];
       const selectedType = selectedOption ? selectedOption.getAttribute('data-ledger-type') : '';
 
-      if ((force || !paymentAccountInput.value || selectedType !== paymentModeInput.value) && targetAccountId) {
+      if ((force || !paymentAccountInput.value || selectedType !== targetLedgerType) && targetAccountId) {
         paymentAccountInput.value = targetAccountId;
       }
     }
@@ -276,9 +438,87 @@
       paymentAccountNote.textContent = `${ledgerType} opening balance: ${openingBalance}`;
     }
 
+    function setSelectToLedgerName(input, name) {
+      if (!input || !name) {
+        return;
+      }
+
+      const targetId = String(ledgerLookupByName[name] || '');
+      if (targetId && (!input.value || input.value === '')) {
+        input.value = targetId;
+      }
+    }
+
+    function toggleElement(element, visible) {
+      if (!element) {
+        return;
+      }
+
+      element.classList.toggle('d-none', !visible);
+    }
+
+    function syncCategoryDefaults(force = false) {
+      if (!categoryInput) {
+        return;
+      }
+
+      const selectedCategory = voucherCategories[categoryInput.value] || {};
+
+      if (typeInput && selectedCategory.type && (force || !typeInput.value)) {
+        typeInput.value = selectedCategory.type;
+        syncVoucherNumberPreview();
+      }
+
+      if (force && ledgerInput && selectedCategory.default_ledger) {
+        ledgerInput.value = '';
+      }
+
+      if (force && counterpartyLedgerInput && selectedCategory.default_counterparty) {
+        counterpartyLedgerInput.value = '';
+      }
+
+      if (force && secondaryLedgerInput && selectedCategory.default_secondary) {
+        secondaryLedgerInput.value = '';
+      }
+
+      setSelectToLedgerName(ledgerInput, selectedCategory.default_ledger);
+      setSelectToLedgerName(counterpartyLedgerInput, selectedCategory.default_counterparty);
+      setSelectToLedgerName(secondaryLedgerInput, selectedCategory.default_secondary);
+
+      const requiresPayment = !!selectedCategory.requires_payment;
+      const requiresCounterparty = !!selectedCategory.requires_counterparty;
+      const paymentOrCounterparty = !!selectedCategory.payment_or_counterparty;
+      const supportsInterestSplit = !!selectedCategory.supports_interest_split;
+
+      toggleElement(counterpartyWrap, requiresCounterparty || paymentOrCounterparty);
+      toggleElement(paymentModeWrap, requiresPayment || paymentOrCounterparty);
+      toggleElement(paymentAccountWrap, requiresPayment || paymentOrCounterparty);
+      toggleElement(onlineMethodWrap, (requiresPayment || paymentOrCounterparty) && paymentModeInput?.value === 'online');
+      toggleElement(secondaryLedgerWrap, supportsInterestSplit);
+      toggleElement(principalAmountWrap, supportsInterestSplit);
+      toggleElement(interestAmountWrap, supportsInterestSplit);
+
+      if (!requiresPayment && !paymentOrCounterparty && paymentModeInput) {
+        paymentModeInput.value = 'credit';
+        if (paymentAccountInput) {
+          paymentAccountInput.value = '';
+        }
+      } else if (paymentModeInput && paymentModeInput.value === 'credit') {
+        paymentModeInput.value = 'cash';
+        syncPaymentAccountFromMode(true);
+      }
+
+      syncReferenceRequired();
+      syncPaymentAccountNote();
+    }
+
     let lastGstSource = Number.parseFloat(gstAmountInput?.value || '0') > 0 ? 'amount' : (
       Number.parseFloat(gstPercentInput?.value || '0') > 0 ? 'percent' : 'none'
     );
+    let lastTdsSource = Number.parseFloat(tdsAmountInput?.value || '0') > 0 ? 'amount' : (
+      Number.parseFloat(tdsPercentInput?.value || '0') > 0 ? 'percent' : 'none'
+    );
+    let tdsEnabled = lastTdsSource !== 'none';
 
     function setFieldIfNotActive(input, value) {
       if (!input || document.activeElement === input) {
@@ -288,39 +528,100 @@
       input.value = formatNumber(Math.max(0, value));
     }
 
+    function currentGstMode() {
+      return gstModeInput?.value === 'exclusive' ? 'exclusive' : 'inclusive';
+    }
+
+    function syncAmountModeNote() {
+      if (!amountModeNote) {
+        return;
+      }
+
+      amountModeNote.textContent = currentGstMode() === 'exclusive'
+        ? 'Exclusive: entered amount is taxable before GST.'
+        : 'Inclusive: entered amount includes GST.';
+    }
+
     function setTaxableAndWords(taxable, gstAmount, gstPercent, total) {
       setFieldIfNotActive(taxableInput, taxable);
       setFieldIfNotActive(gstAmountInput, gstAmount);
       setFieldIfNotActive(gstPercentInput, gstPercent);
-      setFieldIfNotActive(amountInput, total);
+      if (totalAfterGstInput) {
+        totalAfterGstInput.value = formatNumber(total);
+      }
       syncAmountWords();
+      syncTdsVisibility();
+      recalculateTds();
+    }
+
+    function setTdsFieldsVisible(visible) {
+      document.querySelectorAll('.tds-field').forEach(field => {
+        field.classList.toggle('d-none', !visible);
+      });
+    }
+
+    function syncTdsVisibility() {
+      const taxable = Number.parseFloat(taxableInput?.value || amountInput?.value || '0');
+      const shouldPrompt = taxable >= 50000;
+      if (tdsPromptWrap) tdsPromptWrap.classList.toggle('d-none', !shouldPrompt && !tdsEnabled);
+      setTdsFieldsVisible(tdsEnabled || shouldPrompt);
+    }
+
+    function recalculateTds(preferredSource = lastTdsSource) {
+      if (!tdsPercentInput || !tdsAmountInput || !amountInput) return;
+
+      const total = Math.max(0, Number.parseFloat(amountInput.value || '0'));
+      const taxable = Math.max(0, Number.parseFloat(taxableInput?.value || `${total}`));
+      let tdsPercent = Math.max(0, Number.parseFloat(tdsPercentInput.value || '0'));
+      let tdsAmount = Math.max(0, Number.parseFloat(tdsAmountInput.value || '0'));
+
+      if (!tdsEnabled && taxable < 50000) {
+        tdsPercent = 0;
+        tdsAmount = 0;
+      } else if (preferredSource === 'amount' && tdsAmount > 0) {
+        tdsAmount = Math.min(tdsAmount, taxable);
+        tdsPercent = taxable > 0 ? (tdsAmount / taxable) * 100 : 0;
+      } else if (preferredSource === 'percent' && tdsPercent > 0) {
+        tdsAmount = Math.min(taxable, (taxable * tdsPercent) / 100);
+      } else {
+        tdsAmount = 0;
+        tdsPercent = 0;
+      }
+
+      setFieldIfNotActive(tdsPercentInput, tdsPercent);
+      setFieldIfNotActive(tdsAmountInput, tdsAmount);
+      if (netAfterTds) netAfterTds.textContent = formatNumber(Math.max(0, total - tdsAmount));
     }
 
     function recalculateUsingPercent() {
-      const total = Number.parseFloat(amountInput.value || '0');
+      const enteredAmount = Number.parseFloat(amountInput.value || '0');
       const gstPercent = Math.max(0, Number.parseFloat(gstPercentInput.value || '0'));
 
-      if (total <= 0 || gstPercent <= 0) {
-        setTaxableAndWords(total, 0, 0, total);
+      if (enteredAmount <= 0 || gstPercent <= 0) {
+        setTaxableAndWords(enteredAmount, 0, 0, enteredAmount);
         return;
       }
 
-      const taxable = total / (1 + (gstPercent / 100));
-      const gstAmount = total - taxable;
+      const exclusive = currentGstMode() === 'exclusive';
+      const taxable = exclusive ? enteredAmount : enteredAmount / (1 + (gstPercent / 100));
+      const gstAmount = exclusive ? (taxable * gstPercent) / 100 : enteredAmount - taxable;
+      const total = exclusive ? taxable + gstAmount : enteredAmount;
       setTaxableAndWords(taxable, gstAmount, gstPercent, total);
     }
 
     function recalculateUsingGstAmount() {
-      const total = Number.parseFloat(amountInput.value || '0');
+      const enteredAmount = Number.parseFloat(amountInput.value || '0');
       const gstAmount = Math.max(0, Number.parseFloat(gstAmountInput.value || '0'));
 
-      if (total <= 0 || gstAmount <= 0) {
-        setTaxableAndWords(total, 0, 0, total);
+      if (enteredAmount <= 0 || gstAmount <= 0) {
+        setTaxableAndWords(enteredAmount, 0, 0, enteredAmount);
         return;
       }
 
+      const exclusive = currentGstMode() === 'exclusive';
+      const total = exclusive ? enteredAmount + gstAmount : enteredAmount;
       const safeGstAmount = Math.min(gstAmount, total);
-      const taxable = Math.max(0, total - safeGstAmount);
+      const taxable = exclusive ? enteredAmount : Math.max(0, total - safeGstAmount);
       const gstPercent = taxable > 0 ? (safeGstAmount / taxable) * 100 : 0;
       setTaxableAndWords(taxable, safeGstAmount, gstPercent, total);
     }
@@ -382,9 +683,86 @@
       input.value = formatNumber(Number.isFinite(value) ? value : fallback);
     }
 
+    function syncLoanSplitAmounts(preferred = 'principal') {
+      if (!categoryInput || categoryInput.value !== 'loan_repayment' || !amountInput || !principalAmountInput || !interestAmountInput) {
+        return;
+      }
+
+      const total = Math.max(0, Number.parseFloat(amountInput.value || '0'));
+      let principal = Math.max(0, Number.parseFloat(principalAmountInput.value || '0'));
+      let interest = Math.max(0, Number.parseFloat(interestAmountInput.value || '0'));
+
+      if (preferred === 'interest') {
+        interest = Math.min(interest, total);
+        principal = Math.max(0, total - interest);
+      } else {
+        principal = Math.min(principal, total);
+        interest = Math.max(0, total - principal);
+      }
+
+      setFieldIfNotActive(principalAmountInput, principal);
+      setFieldIfNotActive(interestAmountInput, interest);
+    }
+
+    function syncVoucherNumberPreview() {
+      if (!voucherNoPreview || !typeInput || !nextNumberUrl || {{ isset($voucher) ? 'true' : 'false' }}) {
+        return;
+      }
+
+      const url = new URL(nextNumberUrl, window.location.origin);
+      url.searchParams.set('type', typeInput.value || 'expense');
+      url.searchParams.set('date', voucherDateInput?.value || '');
+
+      fetch(url.toString(), { headers: { 'Accept': 'application/json' } })
+        .then(response => response.ok ? response.json() : null)
+        .then(data => {
+          if (data?.voucher_no) {
+            voucherNoPreview.value = data.voucher_no;
+          }
+        })
+        .catch(() => {});
+    }
+
+    function syncPartyTdsDefault() {
+      if (!partyNameInput || !tdsPercentInput || !tdsAmountInput) {
+        return;
+      }
+
+      const party = tdsParties.find(item => item.name.toLowerCase() === partyNameInput.value.trim().toLowerCase());
+      if (!party || !party.tds_enabled || Number(party.default_tds_percent || 0) <= 0) {
+        return;
+      }
+
+      tdsEnabled = true;
+      lastTdsSource = 'percent';
+      tdsPercentInput.value = formatNumber(party.default_tds_percent);
+      syncTdsVisibility();
+      recalculateTds('percent');
+    }
+
     if (taxableInput && gstPercentInput && gstAmountInput && amountInput) {
       amountInput.addEventListener('input', function() {
         recalculateTotals();
+        syncLoanSplitAmounts('interest');
+      });
+
+      tdsToggleBtn?.addEventListener('click', function() {
+        tdsEnabled = true;
+        lastTdsSource = Number.parseFloat(tdsPercentInput?.value || '0') > 0 ? 'percent' : 'amount';
+        syncTdsVisibility();
+        recalculateTds(lastTdsSource);
+      });
+
+      tdsPercentInput?.addEventListener('input', function() {
+        tdsEnabled = true;
+        lastTdsSource = 'percent';
+        recalculateTds('percent');
+      });
+
+      tdsAmountInput?.addEventListener('input', function() {
+        tdsEnabled = true;
+        lastTdsSource = 'amount';
+        recalculateTds('amount');
       });
 
       gstPercentInput.addEventListener('blur', function() {
@@ -409,22 +787,33 @@
         recalculateTotals('amount');
       });
 
+      gstModeInput?.addEventListener('change', function() {
+        syncAmountModeNote();
+        recalculateTotals(lastGstSource);
+      });
+
       amountInput.addEventListener('blur', function() {
         normalizeNumericField(amountInput);
         recalculateTotals();
+        syncLoanSplitAmounts('interest');
       });
 
       recalculateTotals();
+      syncAmountModeNote();
+      syncTdsVisibility();
+      recalculateTds();
     }
 
     if (paymentModeInput) {
       paymentModeInput.addEventListener('change', function() {
+        toggleElement(onlineMethodWrap, paymentModeInput.value === 'online');
         syncPaymentAccountFromMode();
         syncReferenceRequired();
         syncPaymentAccountNote();
       });
       syncReferenceRequired();
       syncPaymentAccountFromMode(true);
+      toggleElement(onlineMethodWrap, paymentModeInput.value === 'online');
     }
 
     if (paymentAccountInput) {
@@ -432,8 +821,9 @@
         const selectedOption = paymentAccountInput.options[paymentAccountInput.selectedIndex];
         const ledgerType = selectedOption ? selectedOption.getAttribute('data-ledger-type') : null;
 
-        if (ledgerType && paymentModeInput && paymentModeInput.value !== ledgerType) {
-          paymentModeInput.value = ledgerType;
+        if (ledgerType && paymentModeInput) {
+          paymentModeInput.value = ledgerType === 'cash' ? 'cash' : 'online';
+          toggleElement(onlineMethodWrap, paymentModeInput.value === 'online');
           syncReferenceRequired();
         }
 
@@ -443,6 +833,90 @@
       syncPaymentAccountNote();
     }
 
+    if (categoryInput) {
+      categoryInput.addEventListener('change', function() {
+        syncCategoryDefaults(true);
+      });
+
+      syncCategoryDefaults(false);
+    }
+
+    typeInput?.addEventListener('change', function() {
+      const selectedOption = ledgerInput?.options[ledgerInput.selectedIndex];
+      const ledgerType = selectedOption ? selectedOption.getAttribute('data-account-type') : '';
+      if (ledgerType && ledgerType !== typeInput.value && ledgerInput) {
+        ledgerInput.value = '';
+      }
+      syncVoucherNumberPreview();
+    });
+
+    voucherDateInput?.addEventListener('change', syncVoucherNumberPreview);
+    partyNameInput?.addEventListener('change', syncPartyTdsDefault);
+
+    ledgerInput?.addEventListener('change', function() {
+      const selectedOption = ledgerInput.options[ledgerInput.selectedIndex];
+      const ledgerType = selectedOption ? selectedOption.getAttribute('data-account-type') : null;
+
+      if (ledgerType && typeInput) {
+        typeInput.value = ledgerType;
+      }
+    });
+
+    principalAmountInput?.addEventListener('input', function() {
+      syncLoanSplitAmounts('principal');
+    });
+
+    interestAmountInput?.addEventListener('input', function() {
+      syncLoanSplitAmounts('interest');
+    });
+
     syncAmountWords();
+    syncTdsVisibility();
+    recalculateTds();
+    syncLoanSplitAmounts('interest');
+
+    const voucherForm = document.getElementById('voucher-form');
+    let isSubmitting = false;
+
+    voucherForm?.addEventListener('submit', function(event) {
+      if (isSubmitting) {
+        event.preventDefault();
+        return;
+      }
+
+      if (typeof Swal === 'undefined') {
+        if (!window.confirm('Confirm voucher save?')) {
+          event.preventDefault();
+          return;
+        }
+
+        isSubmitting = true;
+        return;
+      }
+
+      event.preventDefault();
+
+      Swal.fire({
+        title: 'Confirm voucher save',
+        text: 'This voucher and its journal lines will be saved.',
+        icon: 'question',
+        showCancelButton: true,
+        confirmButtonText: 'Yes, save voucher',
+        cancelButtonText: 'Cancel',
+        reverseButtons: true,
+        customClass: {
+          confirmButton: 'btn btn-primary me-2',
+          cancelButton: 'btn btn-label-secondary'
+        },
+        buttonsStyling: false
+      }).then(result => {
+        if (!result.isConfirmed) {
+          return;
+        }
+
+        isSubmitting = true;
+        HTMLFormElement.prototype.submit.call(voucherForm);
+      });
+    });
   })();
 </script>

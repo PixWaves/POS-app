@@ -2,6 +2,14 @@
 
 @section('title', 'Edit Voucher')
 
+@section('vendor-style')
+  @vite(['resources/assets/vendor/libs/sweetalert2/sweetalert2.scss'])
+@endsection
+
+@section('vendor-script')
+  @vite(['resources/assets/vendor/libs/sweetalert2/sweetalert2.js'])
+@endsection
+
 @section('content')
   <div class="container-fluid">
     <div class="card">
@@ -20,7 +28,7 @@
         @endif
 
         <form method="POST" action="{{ route($rolePrefix . '.vouchers.update', array_merge($routeParams, ['voucher' => $voucher])) }}"
-          enctype="multipart/form-data">
+          enctype="multipart/form-data" id="voucher-form">
           @csrf
           @method('PUT')
           @include('admin.vouchers._form')

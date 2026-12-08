@@ -23,11 +23,11 @@ class BusinessController extends Controller
         abort_if(!$business, 404, 'Business not found.');
 
         $currencyMap = [
-            'INR' => '₹',
+            'INR' => "\u{20B9}",
             'USD' => '$',
-            'EUR' => '€',
-            'AED' => 'د.إ',
-            'SAR' => '﷼',
+            'EUR' => "\u{20AC}",
+            'AED' => "\u{062F}.\u{0625}",
+            'SAR' => "\u{FDFC}",
         ];
 
         try {

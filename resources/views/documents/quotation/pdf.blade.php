@@ -132,6 +132,8 @@
 
     $logoPath = public_path('assets/img/nextgen_pro.png');
     $signaturePath = public_path('assets/img/s_admin_sign.png');
+    $currencySymbol = optional($quotation->business)->currency_symbol ?: html_entity_decode('&#8377;', ENT_QUOTES, 'UTF-8');
+    $money = fn ($value) => \App\Support\MoneyFormat::display($value);
 
     $companyName = $quotation->company_name ?: 'NEXTGEN PRO KITCHEN SOLUTIONS PRIVATE LIMITED';
     $companyAddress =
@@ -172,14 +174,16 @@
     $taxTotal = (float) ($quotation->tax_total ?? 0);
     $roundOff = (float) ($quotation->round_off ?? 0);
     $grandTotal = (float) ($quotation->grand_total ?? 0);
+    $taxableTotal = (float) collect($quotation->items)->sum(fn ($item) => (float) ($item->taxable_value ?? 0));
 
-    $cgst = $taxTotal / 2;
-    $sgst = $taxTotal / 2;
+    $isIntraState = strtoupper(trim((string) ($quotation->tax_label ?? 'IGST'))) !== 'IGST';
+    $cgst = $isIntraState ? $taxTotal / 2 : 0;
+    $sgst = $isIntraState ? $taxTotal / 2 : 0;
 
-    $bankName = $quotation->bank_name ?: 'AXIS BANK -Radha Nagar - Chrompet';
-    $accountName = $quotation->bank_account_name ?: 'NEXTGEN PRO KITCHEN SOLUTIONS PRIVATE LIMITED';
-    $accountNo = $quotation->bank_account_no ?: '925020009586482';
-    $ifsc = $quotation->bank_ifsc ?: 'UTIB0006049';
+    $bankName = $quotation->bank_name ?: '-';
+    $accountName = $quotation->bank_account_name ?: '-';
+    $accountNo = $quotation->bank_account_no ?: '-';
+    $ifsc = $quotation->bank_ifsc ?: '-';
 
     $amountWords = $quotation->amount_in_words ?: '-';
   @endphp
@@ -202,7 +206,7 @@
           </div>
         </td>
         <td style="width: 28%;" class="title" align="center"><br><br>
-          PROFORMA INVOICE
+          QUOTATION
         </td>
       </tr>
 
@@ -210,7 +214,7 @@
         <td colspan="2" style="padding: 0;">
           <table class="meta-table">
             <tr>
-              <td style="width: 42%;">Proforma Number</td>
+              <td style="width: 42%;">Quotation Number</td>
               <td style="width: 58%;" class="text-bold">: {{ $docNo }}</td>
             </tr>
             <tr>
@@ -218,9 +222,19 @@
               <td class="text-bold">: {{ $docDate }}</td>
             </tr>
             <tr>
-              <td>Proforma Validity</td>
+              <td>Quotation Validity</td>
               <td class="text-bold">: {{ $validityText }}</td>
             </tr>
+            <tr>
+              <td>Payment Mode</td>
+              <td class="text-bold">: {{ $quotation->payment_mode ?: '-' }}</td>
+            </tr>
+            @if (strtoupper((string) $quotation->payment_mode) === 'CREDIT')
+              <tr>
+                <td>Credit Period</td>
+                <td class="text-bold">: {{ (int) $quotation->credit_period_days }} days</td>
+              </tr>
+            @endif
           </table>
         </td>
         <td style="padding: 0;">
@@ -266,7 +280,7 @@
           <th style="width: 10%;">MODEL NUMBER</th>
           <th style="width: 8%;">HSN/SAC</th>
           <th style="width: 7%;">QTY</th>
-          <th style="width: 9%;">Rate</th>
+          <th style="width: 9%;">Unit Price</th>
           <th style="width: 9%;">TAXABLE VALUE</th> <!-- NEW -->
           <th style="width: 6%;">GST</th>
 
@@ -303,21 +317,23 @@
 
             $discountAmount = round($discountAmount, 2);
 
-            // ✅ TAXABLE VALUE (MAIN FIX)
-            $taxableValue = $qty * $rate - $discountAmount;
-
-            // TAX %
             $taxPercent = $item->tax_percent;
             if ($taxPercent === null || $taxPercent === '' || (float) $taxPercent == 0) {
                 $taxPercent = $product->tax_percent ?? ($product->tax ?? 0);
             }
             $taxPercent = (float) $taxPercent;
 
-            // TAX AMOUNT
-            $taxAmount = ($taxableValue * $taxPercent) / 100;
-
-            // FINAL LINE TOTAL (INCLUDING TAX)
-            $lineTotal = $taxableValue + $taxAmount;
+            $netAmount = max($qty * $rate - $discountAmount, 0);
+            $productType = strtolower((string) ($item->product_type ?: ($product?->invoice_group ?: 'professional')));
+            $fallbackTaxable = $productType === 'domestic' && $taxPercent > 0
+                ? round($netAmount * 100 / (100 + $taxPercent), 2)
+                : round($netAmount, 2);
+            $fallbackTax = $productType === 'domestic'
+                ? round($netAmount - $fallbackTaxable, 2)
+                : round($fallbackTaxable * $taxPercent / 100, 2);
+            $taxAmount = (float) ($item->tax_amount ?? $fallbackTax);
+            $taxableValue = (float) ($item->taxable_value ?? $fallbackTaxable);
+            $lineTotal = (float) ($item->line_total ?? ($productType === 'domestic' ? $netAmount : $fallbackTaxable + $fallbackTax));
 
           @endphp
 
@@ -326,30 +342,24 @@
 
             <td class="item-desc">
               <div>{{ $itemName }}</div>
+              <div class="small">{{ ucfirst($item->product_type ?: 'professional') }} · {{ \App\Services\ProductPriceService::TYPES[$item->price_type ?? ''] ?? ($item->price_type ?: '-') }}</div>
             </td>
 
             <td class="text-center">{{ $modelNumber }}</td>
             <td class="text-center">{{ $hsnCode }}</td>
 
             <td class="text-center">{{ number_format($qty, 2) }}</td>
-            <td class="text-right">{{ number_format($rate, 2) }}</td>
+            <td class="text-right">{{ $money($rate) }}</td>
 
             <!-- ✅ TAXABLE VALUE FIXED -->
-            <td class="text-right">{{ number_format($taxableValue, 2) }}</td>
+            <td class="text-right">{{ $money($taxableValue) }}</td>
 
             <td class="text-center">{{ number_format($taxPercent, 0) }}%</td>
 
             <!-- ✅ FINAL AMOUNT -->
-            <td class="text-right">{{ number_format($lineTotal, 2) }}</td>
+            <td class="text-right">{{ $money($lineTotal) }}</td>
           </tr>
         @endforeach
-
-        <tr>
-          <td>&nbsp;</td>
-          <td>&nbsp;</td>
-          <td colspan="5" class="text-right text-bold">Discount</td>
-          <td colspan="2" class="text-right text-bold">{{ number_format($discount, 2) }}</td>
-        </tr>
 
         <tr>
           <td colspan="4" rowspan="2">
@@ -367,23 +377,25 @@
             <table class="totals-table">
               <tr>
                 <td class="text-right text-bold" style="width: 70%;">Sub Total</td>
-                <td class="text-right text-bold" style="width: 30%;">{{ number_format($subtotal, 2) }}</td>
+                <td class="text-right text-bold" style="width: 30%;">{{ $money($subtotal) }}</td>
               </tr>
-              <tr>
-                <td class="text-right">CGST ({{ $taxTotal > 0 ? 'Half' : '0' }})</td>
-                <td class="text-right">{{ number_format($cgst, 2) }}</td>
-              </tr>
-              <tr>
-                <td class="text-right">SGST ({{ $taxTotal > 0 ? 'Half' : '0' }})</td>
-                <td class="text-right">{{ number_format($sgst, 2) }}</td>
-              </tr>
+              @if ($discount > 0)
+                <tr><td class="text-right">Discount</td><td class="text-right">-{{ $money($discount) }}</td></tr>
+              @endif
+              <tr><td class="text-right">Taxable Amount</td><td class="text-right">{{ $money($taxableTotal) }}</td></tr>
+              @if ($isIntraState)
+                <tr><td class="text-right">CGST</td><td class="text-right">{{ $money($cgst) }}</td></tr>
+                <tr><td class="text-right">SGST</td><td class="text-right">{{ $money($sgst) }}</td></tr>
+              @else
+                <tr><td class="text-right">IGST</td><td class="text-right">{{ $money($taxTotal) }}</td></tr>
+              @endif
               <tr>
                 <td class="text-right">Rounding</td>
-                <td class="text-right">{{ number_format($roundOff, 2) }}</td>
+                <td class="text-right">{{ $money($roundOff) }}</td>
               </tr>
               <tr>
                 <td class="text-right text-bold">TOTAL:</td>
-                <td class="text-right text-bold">Rs. {{ number_format($grandTotal, 2) }}</td>
+                <td class="text-right text-bold">{{ $currencySymbol }} {{ $money($grandTotal) }}</td>
               </tr>
             </table>
           </td>
@@ -391,7 +403,7 @@
 
         <tr>
           <td colspan="5" class="amount-box">
-            TOTAL : Rs. {{ number_format($grandTotal, 2) }}
+            TOTAL : {{ $currencySymbol }} {{ $money($grandTotal) }}
           </td>
         </tr>
 

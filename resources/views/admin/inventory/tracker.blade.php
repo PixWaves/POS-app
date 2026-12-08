@@ -20,6 +20,7 @@
   }
 
   $branchParam = request()->route('branch') ? ['branch' => request()->route('branch')] : [];
+  $canViewPurchaseAmount = $rolePrefix !== 'billing';
 @endphp
 
 @section('title', 'Inventory Tracker')
@@ -69,14 +70,16 @@
       </div>
     </div>
 
-    <div class="col-md-3">
-      <div class="card border shadow-none">
-        <div class="card-body">
-          <small class="text-muted">Stock Value</small>
-          <h3 class="mb-0">{{ number_format($summary['stock_value'] ?? 0, 2) }}</h3>
+    @if ($canViewPurchaseAmount)
+      <div class="col-md-3">
+        <div class="card border shadow-none">
+          <div class="card-body">
+            <small class="text-muted">Stock Value</small>
+            <h3 class="mb-0">{{ number_format($summary['stock_value'] ?? 0, 2) }}</h3>
+          </div>
         </div>
       </div>
-    </div>
+    @endif
 
     <div class="col-md-6">
       <div class="card border shadow-none">
@@ -109,7 +112,9 @@
                 <th>Code</th>
                 <th>Received</th>
                 <th>Current</th>
-                <th>Stock Value</th>
+                @if ($canViewPurchaseAmount)
+                  <th>Stock Value</th>
+                @endif
               </tr>
             </thead>
             <tbody>
@@ -119,11 +124,13 @@
                   <td>{{ $row->code ?: '-' }}</td>
                   <td>{{ number_format((float) $row->received_qty, 0) }}</td>
                   <td>{{ number_format((float) $row->current_qty, 0) }}</td>
-                  <td>{{ number_format((float) $row->stock_value, 2) }}</td>
+                  @if ($canViewPurchaseAmount)
+                    <td>{{ number_format((float) $row->stock_value, 2) }}</td>
+                  @endif
                 </tr>
               @empty
                 <tr>
-                  <td colspan="5" class="text-center py-4 text-muted">No branch summary found.</td>
+                  <td colspan="{{ $canViewPurchaseAmount ? 5 : 4 }}" class="text-center py-4 text-muted">No branch summary found.</td>
                 </tr>
               @endforelse
             </tbody>

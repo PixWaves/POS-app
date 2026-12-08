@@ -51,6 +51,43 @@
                 </select>
               </div>
 
+              <div class="col-md-3">
+                <label class="form-label">Invoice / Product Format</label>
+                <select name="invoice_format" class="form-select" required>
+                  <option value="professional" @selected(old('invoice_format', 'professional') === 'professional')>Professional</option>
+                  <option value="domestic" @selected(old('invoice_format') === 'domestic')>Domestic</option>
+                </select>
+              </div>
+
+              <div class="col-md-3">
+                <label class="form-label">Payment Mode</label>
+                <select name="payment_mode" class="form-select payment-mode-select">
+                  <option value="">Select</option>
+                  @foreach (['CASH', 'UPI', 'CARD', 'ONLINE', 'BANK_TRANSFER', 'CHEQUE', 'OTHER', 'CREDIT'] as $mode)
+                    <option value="{{ $mode }}" @selected(old('payment_mode') === $mode)>{{ str_replace('_', ' ', $mode) }}</option>
+                  @endforeach
+                </select>
+              </div>
+
+              <div class="col-md-3 credit-period-field d-none">
+                <label class="form-label">Credit Period Days *</label>
+                <input type="number" min="1" name="credit_period_days" class="form-control"
+                  value="{{ old('credit_period_days') }}">
+              </div>
+
+              <div class="col-md-3 d-flex align-items-end">
+                <div class="form-check mb-2">
+                  <input type="hidden" name="attach_warranty_letter" value="0">
+                  <input class="form-check-input" type="checkbox" name="attach_warranty_letter" value="1"
+                    id="attach-warranty-letter" @checked(old('attach_warranty_letter'))
+                    @disabled(! auth()->user()->business?->warranty_letter_path)>
+                  <label class="form-check-label" for="attach-warranty-letter">Attach master warranty PDF</label>
+                  @if (! auth()->user()->business?->warranty_letter_path)
+                    <div class="form-text">Upload the master PDF in Business Profile first.</div>
+                  @endif
+                </div>
+              </div>
+
               <div class="col-md-4">
                 <label class="form-label">Customer Name *</label>
                 <input type="text" name="customer_name" class="form-control" value="{{ old('customer_name') }}"
@@ -86,17 +123,20 @@
             <button type="button" class="btn btn-sm btn-primary" id="add-row">Add Row</button>
           </div>
           <div class="card-body pt-5">
-            <div class="table-responsive">
-              <table class="table table-bordered" id="items-table">
+            <div class="table-responsive quotation-items-scroll">
+              <table class="table table-bordered table-sm" id="items-table" style="min-width:1250px">
                 <thead>
                   <tr>
                     <th width="18%">Product</th>
                     <th width="18%">Item Name</th>
                     <th>Description</th>
                     <th width="8%">Qty</th>
+                    <th width="10%">Price Type</th>
                     <th width="10%">Unit Price</th>
-                    <th width="8%">Disc %</th>
-                    <th width="8%">Tax %</th>
+                    <th width="6%">Disc %</th>
+                    <th width="7%">Disc Amt</th>
+                    <th width="6%">Tax %</th>
+                    <th width="7%">Taxable</th>
                     <th width="10%">Total</th>
                     <th width="5%">#</th>
                   </tr>
@@ -108,7 +148,13 @@
                         <option value="">Select</option>
                         @foreach ($products as $product)
                           <option value="{{ $product->id }}" data-name="{{ $product->name }}"
-                            data-price="{{ $product->sales_price }}" data-tax="{{ $product->tax_percent }}">
+                            data-group="{{ $product->invoice_group ?: 'professional' }}"
+                            data-mrp="{{ $product->mrp }}" data-dealer-price="{{ $product->dealer_price }}"
+                            data-reseller-price="{{ $product->reseller_price }}" data-price-15="{{ $product->price_15 }}"
+                            data-price-20="{{ $product->price_20 }}" data-price-25="{{ $product->price_25 }}"
+                            data-price-30="{{ $product->price_30 }}" data-price-40="{{ $product->price_40 }}"
+                            data-price-50="{{ $product->price_50 }}" data-price-55="{{ $product->price_55 }}"
+                            data-tax="{{ $product->tax_percent }}">
                             {{ $product->name }}
                           </option>
                         @endforeach
@@ -120,12 +166,17 @@
                     </td>
                     <td><input type="number" step="0.001" name="items[0][qty]" class="form-control qty" value="1"
                         required></td>
+                    <td><select name="items[0][price_type]" class="form-select price-type" required></select></td>
                     <td><input type="number" step="0.01" name="items[0][unit_price]" class="form-control unit-price"
                         value="0" required></td>
                     <td><input type="number" step="0.01" name="items[0][discount_percent]"
                         class="form-control discount" value="0"></td>
+                    <td><input type="number" step="0.01" min="0" name="items[0][discount_amount]"
+                        class="form-control discount-amount" value="0"></td>
                     <td><input type="number" step="0.01" name="items[0][tax_percent]" class="form-control tax"
                         value="0"></td>
+                    <td><input type="number" step="0.01" name="items[0][taxable_value]" class="form-control taxable"
+                        value="0" readonly></td>
                     <td><input type="text" class="form-control line-total" value="0.00" readonly></td>
                     <td><button type="button" class="btn btn-sm btn-danger remove-row">X</button></td>
                   </tr>
@@ -187,7 +238,7 @@
 
 @section('page-script')
   <script>
-    document.addEventListener('DOMContentLoaded', function() {
+    document.addEventListener('legacy-quotation-script-disabled', function() {
       let rowIndex = 1;
 
       function calculateRow(row) {
@@ -302,4 +353,5 @@
       calculateTotals();
     });
   </script>
+  @include('admin.quotations.partials.pricing-script')
 @endsection

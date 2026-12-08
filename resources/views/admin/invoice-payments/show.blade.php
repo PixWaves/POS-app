@@ -28,7 +28,7 @@
     <div class="col-lg-6">
       <div class="card">
         <div class="card-body">
-          <div class="mb-2"><strong>Dealer:</strong> {{ $payment->dealer?->business_name ?: '-' }}</div>
+          <div class="mb-2"><strong>Customer / Dealer:</strong> {{ $payment->dealer?->business_name ?: ($payment->invoice?->customer_name ?: '-') }}</div>
           <div class="mb-2"><strong>Invoice:</strong> {{ $payment->invoice?->document_no ?: '-' }}</div>
           <div class="mb-2"><strong>Payment Date:</strong> {{ optional($payment->payment_date)->format('d-m-Y') }}</div>
           <div class="mb-2"><strong>Branch:</strong> {{ $payment->branch?->name ?: '-' }}</div>

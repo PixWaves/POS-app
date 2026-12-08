@@ -53,6 +53,7 @@
                   <td>
                     <div class="d-flex flex-column">
                       <span class="fw-medium text-heading">{{ $user->name }}</span>
+                      <small class="text-muted d-block">{{ $user->employee_code ?: 'No employee code' }} · {{ $user->designation ?: 'Designation not set' }}</small>
                       <small class="text-muted">{{ $user->username ?: '-' }}</small>
                     </div>
                   </td>

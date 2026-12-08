@@ -92,7 +92,7 @@
                 <thead class="table-light">
                   <tr>
                     <th>Product</th>
-                    <th>SKU</th>
+                    <th>Item Code</th>
                     <th>Model</th>
                     <th class="text-end">Qty</th>
                     <th class="text-end">Unit Cost</th>
@@ -105,7 +105,7 @@
                     @php $grandTotal += (float)$item->amount; @endphp
                     <tr>
                       <td>{{ optional($item->product)->name ?? '-' }}</td>
-                      <td>{{ optional($item->product)->sku ?? '-' }}</td>
+                      <td>{{ optional($item->product)->item_code ?? '-' }}</td>
                       <td>{{ optional($item->product)->model_no ?? '-' }}</td>
                       <td class="text-end">{{ number_format((float) $item->qty, 0) }}</td>
                       <td class="text-end">{{ number_format((float) $item->unit_cost, 2) }}</td>

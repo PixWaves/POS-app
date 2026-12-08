@@ -3,21 +3,31 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\AmcContract;
 use App\Models\Branch;
 use App\Models\Business;
 use App\Models\Customer;
 use App\Models\Invoice;
 use App\Models\InvoiceItem;
+use App\Models\InvoicePayment;
 use App\Models\Product;
-use App\Models\ProductBranchStock;
 use App\Models\ProformaInvoice;
 use App\Models\Quotation;
+use App\Support\VoucherFinanceSupport;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 class DashboardController extends Controller
 {
+    use VoucherFinanceSupport;
+
+    protected function businessId(): int
+    {
+        return (int) auth()->user()->business_id;
+    }
+
     public function index(Request $request)
     {
         return $this->admin($request);
@@ -101,17 +111,13 @@ class DashboardController extends Controller
             return is_object($branch) ? (int) $branch->id : (int) $branch;
         }
 
-        if (session()->has('active_branch_id')) {
-            return (int) session('active_branch_id');
-        }
-
         $user = auth()->user();
 
-        if ($user && !empty($user->default_branch_id)) {
-            return (int) $user->default_branch_id;
+        if ($user) {
+            return $user->preferredBranchId(session()->has('active_branch_id') ? (int) session('active_branch_id') : null);
         }
 
-        return Branch::where('business_id', auth()->user()->business_id)
+        return Branch::where('business_id', auth()->user()?->business_id)
             ->where('status', true)
             ->orderBy('id')
             ->value('id');
@@ -128,6 +134,41 @@ class DashboardController extends Controller
         ]);
     }
 
+    protected function paymentCollectionSummary(int $businessId, ?int $branchId = null): array
+    {
+        $today = Carbon::today();
+        $yesterday = Carbon::yesterday();
+
+        $paymentsForDate = function (Carbon $date) use ($businessId, $branchId) {
+            return InvoicePayment::query()
+                ->where('business_id', $businessId)
+                ->when($branchId, fn ($query) => $query->where('branch_id', $branchId))
+                ->whereDate('payment_date', $date)
+                ->get(['amount', 'payment_mode']);
+        };
+
+        $sumByType = function ($payments, string $type): float {
+            return round((float) $payments
+                ->filter(fn ($payment) => $this->invoicePaymentTypeFromMode($payment->payment_mode) === $type)
+                ->sum('amount'), 2);
+        };
+
+        $todayPayments = $paymentsForDate($today);
+        $yesterdayPayments = $paymentsForDate($yesterday);
+        $balances = $this->paymentBalanceSnapshot($branchId);
+
+        return [
+            'today_cash_collected' => $sumByType($todayPayments, 'cash'),
+            'today_online_collected' => round($sumByType($todayPayments, 'bank') + $sumByType($todayPayments, 'upi'), 2),
+            'today_total_collected' => round((float) $todayPayments->sum('amount'), 2),
+            'yesterday_cash_collected' => $sumByType($yesterdayPayments, 'cash'),
+            'yesterday_online_collected' => round($sumByType($yesterdayPayments, 'bank') + $sumByType($yesterdayPayments, 'upi'), 2),
+            'current_cash_balance' => $balances['current_cash_balance'] ?? 0,
+            'current_online_balance' => $balances['current_online_balance'] ?? 0,
+            'current_total_balance' => $balances['current_total_balance'] ?? 0,
+        ];
+    }
+
     public function admin(Request $request)
     {
         $businessId = auth()->user()->business_id;
@@ -142,7 +183,7 @@ class DashboardController extends Controller
         $proformaBase = ProformaInvoice::query()->where('business_id', $businessId);
         $customerBase = Customer::query()->where('business_id', $businessId);
         $productBase = Product::query()->where('business_id', $businessId);
-        $stockBase = ProductBranchStock::query()->where('business_id', $businessId);
+        $stockBase = Product::query()->where('business_id', $businessId);
 
         if ($this->branchRestricted() && $activeBranchId) {
             $invoiceBase->where('branch_id', $activeBranchId);
@@ -185,29 +226,30 @@ class DashboardController extends Controller
             'products_count' => (clone $productBase)->count(),
             'customers_count' => (clone $customerBase)->count(),
 
-            'low_stock_count' => ProductBranchStock::query()
-                ->join('products', 'products.id', '=', 'product_branch_stocks.product_id')
-                ->where('product_branch_stocks.business_id', $businessId)
+            'low_stock_count' => Product::query()
+                ->where('business_id', $businessId)
                 ->when(
                     $this->branchRestricted() && $activeBranchId,
-                    fn ($q) => $q->where('product_branch_stocks.branch_id', $activeBranchId)
+                    fn ($q) => $q->where('branch_id', $activeBranchId)
                 )
-                ->whereColumn('product_branch_stocks.closing_qty', '<=', 'products.reorder_level')
-                ->where('product_branch_stocks.closing_qty', '>', 0)
+                ->where('current_stock', '>', 0)
+                ->where(function ($q) {
+                    $q->whereColumn('current_stock', '<=', 'reorder_level')
+                        ->orWhere('current_stock', '<=', 3);
+                })
                 ->count(),
 
-            'out_of_stock_count' => ProductBranchStock::query()
-                ->join('products', 'products.id', '=', 'product_branch_stocks.product_id')
-                ->where('product_branch_stocks.business_id', $businessId)
+            'out_of_stock_count' => Product::query()
+                ->where('business_id', $businessId)
                 ->when(
                     $this->branchRestricted() && $activeBranchId,
-                    fn ($q) => $q->where('product_branch_stocks.branch_id', $activeBranchId)
+                    fn ($q) => $q->where('branch_id', $activeBranchId)
                 )
-                ->where('product_branch_stocks.closing_qty', '<=', 0)
+                ->where('current_stock', '<=', 0)
                 ->count(),
 
             'stock_value' => (clone $stockBase)
-                ->selectRaw('COALESCE(SUM(closing_value), 0) as total')
+                ->selectRaw('COALESCE(SUM(current_stock * purchase_price), 0) as total')
                 ->value('total'),
 
             'pending_amount' => (clone $invoiceBase)
@@ -218,6 +260,31 @@ class DashboardController extends Controller
 
             'avg_order_value' => round((clone $invoiceBase)->avg('grand_total') ?? 0, 2),
         ];
+
+        $amcBase = AmcContract::query()->where('business_id', $businessId);
+        if ($this->branchRestricted() && $activeBranchId) {
+            $amcBase->where('branch_id', $activeBranchId);
+        }
+        $dashboard['amc_total_count'] = (clone $amcBase)->count();
+        $dashboard['amc_active_count'] = (clone $amcBase)->where('status', 'active')->count();
+        $dashboard['amc_amount_total'] = (float) (clone $amcBase)->sum('amount');
+        $dashboard['amc_active_amount'] = (float) (clone $amcBase)->where('status', 'active')->sum('amount');
+        $dashboard['amc_due_soon_count'] = (clone $amcBase)
+            ->where('status', 'active')
+            ->whereBetween('end_date', [Carbon::today(), Carbon::today()->addDays(30)])
+            ->count();
+
+        $dashboard = array_merge(
+            $dashboard,
+            $this->paymentCollectionSummary(
+                $businessId,
+                $this->branchRestricted() && $activeBranchId ? (int) $activeBranchId : null,
+            ),
+        );
+
+        if ($rolePrefix === 'billing') {
+            $dashboard['collected_amount'] = $dashboard['today_cash_collected'] ?? 0;
+        }
 
         $monthlySales = (clone $invoiceBase)
             ->selectRaw("DATE_FORMAT(document_date, '%Y-%m') as month_key, COALESCE(SUM(grand_total), 0) as amount")
@@ -235,6 +302,9 @@ class DashboardController extends Controller
             ->groupBy('payment_mode')
             ->orderByDesc('amount')
             ->get()
+            ->when($rolePrefix === 'billing', fn ($rows) => $rows->filter(
+                fn ($row) => strtoupper((string) $row->payment_mode) === 'CASH'
+            )->values())
             ->map(fn ($row) => [
                 'payment_mode' => $row->payment_mode,
                 'count' => (int) $row->count,
@@ -260,26 +330,31 @@ class DashboardController extends Controller
             ->limit(10)
             ->get();
 
-        $lowStockProducts = ProductBranchStock::query()
-            ->join('products', 'products.id', '=', 'product_branch_stocks.product_id')
-            ->join('branches', 'branches.id', '=', 'product_branch_stocks.branch_id')
-            ->where('product_branch_stocks.business_id', $businessId)
+        $lowStockProducts = Product::query()
+            ->leftJoin('branches', 'branches.id', '=', 'products.branch_id')
+            ->where('products.business_id', $businessId)
             ->when(
                 $this->branchRestricted() && $activeBranchId,
-                fn ($q) => $q->where('product_branch_stocks.branch_id', $activeBranchId)
+                fn ($q) => $q->where('products.branch_id', $activeBranchId)
             )
             ->where(function ($q) {
-                $q->whereColumn('product_branch_stocks.closing_qty', '<=', 'products.reorder_level')
-                  ->orWhere('product_branch_stocks.closing_qty', '<=', 0);
+                $q->where('products.current_stock', '<=', 0)
+                    ->orWhere(function ($nested) {
+                        $nested->where('products.current_stock', '>', 0)
+                            ->where(function ($lowStock) {
+                                $lowStock->whereColumn('products.current_stock', '<=', 'products.reorder_level')
+                                    ->orWhere('products.current_stock', '<=', 3);
+                            });
+                    });
             })
-            ->orderBy('product_branch_stocks.closing_qty')
+            ->orderBy('products.current_stock')
             ->limit(10)
             ->get([
                 'products.id',
                 'products.name',
                 'products.model_no',
-                'branches.name as branch_name',
-                'product_branch_stocks.closing_qty as current_stock',
+                DB::raw("COALESCE(branches.name, '-') as branch_name"),
+                'products.current_stock',
                 'products.reorder_level as reorder_level',
             ]);
 
@@ -315,6 +390,46 @@ class DashboardController extends Controller
                 'amount' => (float) $row->amount,
             ]);
 
+        $repeatMonthlyCustomers = Invoice::query()
+            ->where('invoices.business_id', $businessId)
+            ->when($this->branchRestricted() && $activeBranchId, fn ($q) => $q->where('invoices.branch_id', $activeBranchId))
+            ->leftJoin('customers', 'customers.id', '=', 'invoices.customer_id')
+            ->whereDate('invoices.document_date', '>=', $monthStart)
+            ->whereNotNull('invoices.customer_id')
+            ->selectRaw('
+                invoices.customer_id,
+                COALESCE(customers.name, MAX(invoices.customer_name)) as name,
+                COUNT(*) as invoice_count,
+                COALESCE(SUM(invoices.grand_total), 0) as purchase_amount,
+                MAX(invoices.document_date) as last_purchase_date
+            ')
+            ->groupBy('invoices.customer_id', 'customers.name')
+            ->having('invoice_count', '>=', 2)
+            ->orderByDesc('invoice_count')
+            ->orderByDesc('purchase_amount')
+            ->limit(5)
+            ->get();
+
+        $repeatMonthlyDealers = Invoice::query()
+            ->where('invoices.business_id', $businessId)
+            ->when($this->branchRestricted() && $activeBranchId, fn ($q) => $q->where('invoices.branch_id', $activeBranchId))
+            ->leftJoin('dealers', 'dealers.id', '=', 'invoices.dealer_id')
+            ->whereDate('invoices.document_date', '>=', $monthStart)
+            ->whereNotNull('invoices.dealer_id')
+            ->selectRaw('
+                invoices.dealer_id,
+                COALESCE(dealers.business_name, MAX(invoices.customer_name)) as name,
+                COUNT(*) as invoice_count,
+                COALESCE(SUM(invoices.grand_total), 0) as purchase_amount,
+                MAX(invoices.document_date) as last_purchase_date
+            ')
+            ->groupBy('invoices.dealer_id', 'dealers.business_name')
+            ->having('invoice_count', '>=', 2)
+            ->orderByDesc('invoice_count')
+            ->orderByDesc('purchase_amount')
+            ->limit(5)
+            ->get();
+
         $branches = Branch::where('business_id', $businessId)
             ->where('status', true)
             ->orderBy('city')
@@ -329,6 +444,8 @@ class DashboardController extends Controller
             'lowStockProducts',
             'recentInvoices',
             'stateCollections',
+            'repeatMonthlyCustomers',
+            'repeatMonthlyDealers',
             'rolePrefix',
             'branches',
             'activeBranchId'

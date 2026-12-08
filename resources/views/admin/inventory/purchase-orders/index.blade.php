@@ -4,7 +4,8 @@
 
 @section('content')
   @php
-    $money = fn ($value) => 'Rs. ' . number_format((float) $value, 2);
+    $currencySymbol = auth()->user()->business?->currency_symbol ?: html_entity_decode('&#8377;', ENT_QUOTES, 'UTF-8');
+    $money = fn ($value) => $currencySymbol . ' ' . number_format((float) $value, 2);
   @endphp
 
   <div class="row g-4">

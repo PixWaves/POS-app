@@ -9,7 +9,7 @@
             fn($product) => [
                 'id' => $product->id,
                 'name' => $product->name,
-                'sku' => $product->sku,
+                'item_code' => $product->item_code,
                 'model_no' => $product->model_no,
                 'purchase_price' => (float) ($product->purchase_price ?? 0),
             ],
@@ -111,7 +111,7 @@
                 <thead class="table-light">
                   <tr>
                     <th style="width: 32%">Product</th>
-                    <th>SKU</th>
+                    <th>Item Code</th>
                     <th>Model</th>
                     <th>Qty</th>
                     <th>Unit Cost</th>
@@ -126,7 +126,7 @@
                         <select name="items[{{ $index }}][product_id]" class="form-select po-product-select" required>
                           <option value="">Select Product</option>
                           @foreach ($availableProducts as $product)
-                            <option value="{{ $product->id }}" data-sku="{{ $product->sku }}"
+                            <option value="{{ $product->id }}" data-item-code="{{ $product->item_code }}"
                               data-model="{{ $product->model_no }}"
                               data-cost="{{ (float) ($product->purchase_price ?? 0) }}"
                               @selected((string) ($item['product_id'] ?? '') === (string) $product->id)>
@@ -135,7 +135,7 @@
                           @endforeach
                         </select>
                       </td>
-                      <td><input type="text" class="form-control po-sku-display" readonly></td>
+                      <td><input type="text" class="form-control po-item-code-display" readonly></td>
                       <td><input type="text" class="form-control po-model-display" readonly></td>
                       <td><input type="number" step="1" min="1" name="items[{{ $index }}][qty]"
                           class="form-control po-qty-input" value="{{ $item['qty'] ?? 1 }}" required></td>
@@ -196,7 +196,7 @@
         products.forEach(product => {
           const selected = String(selectedValue) === String(product.id) ? 'selected' : '';
           html += `
-            <option value="${product.id}" data-sku="${escapeHtml(product.sku)}" data-model="${escapeHtml(product.model_no)}"
+            <option value="${product.id}" data-item-code="${escapeHtml(product.item_code)}" data-model="${escapeHtml(product.model_no)}"
               data-cost="${product.purchase_price}" ${selected}>${escapeHtml(product.name)}</option>
           `;
         });
@@ -207,7 +207,7 @@
         return `
           <tr>
             <td><select name="items[${index}][product_id]" class="form-select po-product-select" required>${buildOptions()}</select></td>
-            <td><input type="text" class="form-control po-sku-display" readonly></td>
+            <td><input type="text" class="form-control po-item-code-display" readonly></td>
             <td><input type="text" class="form-control po-model-display" readonly></td>
             <td><input type="number" step="1" min="1" name="items[${index}][qty]" class="form-control po-qty-input" value="1" required></td>
             <td><input type="number" step="0.01" min="0" name="items[${index}][unit_cost]" class="form-control po-cost-input" value="0" required></td>
@@ -236,13 +236,13 @@
       function updateRow(row, forceCost = false) {
         const select = row.querySelector('.po-product-select');
         const option = select.options[select.selectedIndex];
-        const skuDisplay = row.querySelector('.po-sku-display');
+        const itemCodeDisplay = row.querySelector('.po-item-code-display');
         const modelDisplay = row.querySelector('.po-model-display');
         const qtyInput = row.querySelector('.po-qty-input');
         const costInput = row.querySelector('.po-cost-input');
         const amountDisplay = row.querySelector('.po-amount-display');
 
-        skuDisplay.value = option?.dataset?.sku || '';
+        itemCodeDisplay.value = option?.dataset?.itemCode || '';
         modelDisplay.value = option?.dataset?.model || '';
 
         if (select.value && (forceCost || !costInput.value || parseFloat(costInput.value) === 0)) {

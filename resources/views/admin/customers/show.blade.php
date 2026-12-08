@@ -14,6 +14,8 @@
     } else {
         $rolePrefix = 'admin';
     }
+
+    $currencySymbol = auth()->user()->business?->currency_symbol ?: html_entity_decode('&#8377;', ENT_QUOTES, 'UTF-8');
   @endphp
 
   <div class="row g-4">
@@ -38,7 +40,7 @@
           <div class="card">
             <div class="card-body">
               <small>Total Purchase</small>
-              <h5 class="mb-0">₹ {{ number_format($summary['total_purchase'], 2) }}</h5>
+              <h5 class="mb-0">{{ $currencySymbol }} {{ number_format($summary['total_purchase'], 2) }}</h5>
             </div>
           </div>
         </div>
@@ -46,7 +48,7 @@
           <div class="card">
             <div class="card-body">
               <small>Total Paid</small>
-              <h5 class="mb-0">₹ {{ number_format($summary['total_paid'], 2) }}</h5>
+              <h5 class="mb-0">{{ $currencySymbol }} {{ number_format($summary['total_paid'], 2) }}</h5>
             </div>
           </div>
         </div>
@@ -54,7 +56,7 @@
           <div class="card">
             <div class="card-body">
               <small>Pending</small>
-              <h5 class="mb-0 text-danger">₹ {{ number_format($summary['total_pending'], 2) }}</h5>
+              <h5 class="mb-0 text-danger">{{ $currencySymbol }} {{ number_format($summary['total_pending'], 2) }}</h5>
             </div>
           </div>
         </div>
@@ -97,10 +99,10 @@
                       {{ ucfirst($invoice->payment_status) }}
                     </span>
                   </td>
-                  <td>₹ {{ number_format($invoice->grand_total, 2) }}</td>
-                  <td>₹ {{ number_format($invoice->pending_amount, 2) }}</td>
+                  <td>{{ $currencySymbol }} {{ number_format($invoice->grand_total, 2) }}</td>
+                  <td>{{ $currencySymbol }} {{ number_format($invoice->pending_amount, 2) }}</td>
                   <td>
-                    <a href="{{ route($rolePrefix . '.invoices.show', $invoice->id) }}"
+                    <a href="{{ route($rolePrefix . '.invoices.show', $rolePrefix === 'admin' ? ['invoice' => $invoice->id] : ['branch' => $invoice->branch_id ?: request()->route('branch'), 'invoice' => $invoice->id]) }}"
                       class="btn btn-sm btn-outline-primary">
                       View
                     </a>

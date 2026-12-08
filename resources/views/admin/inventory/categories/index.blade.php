@@ -32,6 +32,7 @@
                 <th>Name</th>
                 <th>Code</th>
                 <th>Products</th>
+                <th>Enabled prices</th>
                 <th>Status</th>
                 <th class="text-end">Action</th>
               </tr>
@@ -42,6 +43,15 @@
                   <td class="fw-semibold">{{ $category->name }}</td>
                   <td>{{ $category->code }}</td>
                   <td>{{ $category->products_count }}</td>
+                  <td>
+                    <div class="d-flex flex-wrap gap-1">
+                      @forelse ($category->enabledPriceFields() as $label)
+                        <span class="badge bg-label-info">{{ $label }}</span>
+                      @empty
+                        <span class="text-muted">None</span>
+                      @endforelse
+                    </div>
+                  </td>
                   <td>
                     <span class="badge bg-label-{{ $category->status ? 'success' : 'danger' }}">
                       {{ $category->status ? 'Active' : 'Inactive' }}
@@ -67,7 +77,7 @@
                 </tr>
               @empty
                 <tr>
-                  <td colspan="5" class="text-center py-5 text-muted">No categories found.</td>
+                  <td colspan="6" class="text-center py-5 text-muted">No categories found.</td>
                 </tr>
               @endforelse
             </tbody>

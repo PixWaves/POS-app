@@ -6,15 +6,15 @@
   <title>Tax Invoice</title>
   <style>
     @page {
-      margin: 8mm;
+      margin: 6mm;
     }
 
     body {
       font-family: DejaVu Sans, sans-serif;
-      font-size: 11px;
+      font-size: 10px;
       color: #111;
       margin: 0;
-      line-height: 1.3;
+      line-height: 1.2;
     }
 
     table {
@@ -25,7 +25,7 @@
     th,
     td {
       border: 1px solid #000;
-      padding: 4px 6px;
+      padding: 3px 5px;
       vertical-align: top;
     }
 
@@ -58,15 +58,15 @@
     }
 
     .title-box {
-      font-size: 18px;
+      font-size: 16px;
       font-weight: 700;
       text-align: center;
       line-height: 1.2;
     }
 
     .small {
-      font-size: 10px;
-      line-height: 1.35;
+      font-size: 9px;
+      line-height: 1.25;
     }
 
     .head,
@@ -81,7 +81,7 @@
     .summary-table td,
     .tax-box th,
     .tax-box td {
-      font-size: 10px;
+      font-size: 9px;
     }
 
     .items-head th {
@@ -90,7 +90,7 @@
     }
 
     .item-desc {
-      line-height: 1.45;
+      line-height: 1.3;
     }
 
     .blank-row {
@@ -98,79 +98,90 @@
     }
 
     .summary-table td {
-      padding: 4px 6px;
+      padding: 3px 5px;
     }
 
     .summary-total {
-      font-size: 18px;
+      font-size: 16px;
       font-weight: 700;
       text-align: center;
-      padding: 10px 8px !important;
+      padding: 7px 6px !important;
     }
 
     .terms-list {
-      font-size: 10px;
-      line-height: 1.45;
+      font-size: 9px;
+      line-height: 1.3;
     }
 
     .logo {
-      width: 120px;
-      max-height: 105px;
+      width: 105px;
+      max-height: 85px;
       object-fit: contain;
     }
 
     .sign {
-      width: 120px;
-      max-height: 70px;
+      width: 105px;
+      max-height: 55px;
       object-fit: contain;
     }
 
     .qr {
-      width: 95px;
-      height: 95px;
+      width: 82px;
+      height: 82px;
       object-fit: contain;
     }
 
     .tax-box {
-      margin-top: 8px;
+      margin-top: 4px;
     }
 
     .thank-you {
       text-align: center;
-      font-size: 14px;
-      padding: 10px 8px;
+      font-size: 12px;
+      padding: 6px;
       font-weight: 500;
     }
 
     .mt-8 {
-      margin-top: 8px;
+      margin-top: 4px;
     }
   </style>
 </head>
 
 <body>
   @php
-    $logoPath = public_path('assets/img/nextgen_pro.png');
+    $branchLogoPath = $invoice->branch?->logo_path ? storage_path('app/public/' . $invoice->branch->logo_path) : null;
+    $logoPath = $branchLogoPath && file_exists($branchLogoPath) ? $branchLogoPath : public_path('assets/img/nextgen_pro.png');
     $signaturePath = public_path('assets/img/s_admin_sign.png');
     $upiQrPath = public_path('assets/img/upi_qr.png');
+    $currencySymbol = optional($invoice->business)->currency_symbol ?: html_entity_decode('&#8377;', ENT_QUOTES, 'UTF-8');
+    $money = fn ($value) => \App\Support\MoneyFormat::display($value);
 
     $companyName =
         $invoice->company_name ?: optional($invoice->business)->name ?: 'NEXTGEN PRO KITCHEN SOLUTIONS PRIVATE LIMITED';
-    $companyAddress = $invoice->company_address ?: '# 8/88, VALLUVAR STREET, PALLAVARAM, CHENNAI - 600 043';
-    $companyGstin = $invoice->company_gstin ?: '33AALCN3025E1ZU';
-    $companyPhone = $invoice->company_phone ?: '+91 95 14 14 68 68';
-    $companyEmail = $invoice->company_email ?: 'sales@ngpks.com';
+    $companyAddress = $invoice->branch?->address ?: ($invoice->company_address ?: '# 8/88, VALLUVAR STREET, PALLAVARAM, CHENNAI - 600 043');
+    $companyGstin = $invoice->branch?->gstin ?: ($invoice->company_gstin ?: '33AALCN3025E1ZU');
+    $companyPhone = $invoice->branch?->phone ?: ($invoice->company_phone ?: '+91 95 14 14 68 68');
+    $companyEmail = $invoice->branch?->email ?: ($invoice->company_email ?: 'sales@ngpks.com');
     $companyWebsite = 'www.ngpks.com';
 
     $docNo = $invoice->document_no ?: '-';
     $docDate = $invoice->document_date ? \Carbon\Carbon::parse($invoice->document_date)->format('d/m/Y') : '-';
     $paymentMode = $invoice->payment_mode ?: '-';
+    $dueDate = $invoice->due_date?->format('d/m/Y');
     $placeOfSupply = $invoice->customer_state ?: '-';
-    $salesPerson = optional($invoice->creator)->name ?: 'Business Admin';
-
+    $salesPerson = $invoice->marketingPerson?->name ?: ($invoice->marketing_person_name ?: '-');
     $subtotal = (float) ($invoice->subtotal ?? 0);
     $discount = (float) ($invoice->discount_total ?? 0);
     $taxTotal = (float) ($invoice->tax_total ?? 0);
+    $courierCharge = (float) ($invoice->courier_charge ?? 0);
+    $installationCharge = (float) ($invoice->installation_charge ?? 0);
+    $transportCharge = (float) ($invoice->transport_charge ?? 0);
+    $freightCharge = (float) ($invoice->freight_charge ?? 0);
+    $packingCharge = (float) ($invoice->packing_charge ?? 0);
+    $woodenPackingCharge = (float) ($invoice->wooden_packing_charge ?? 0);
+    $cashDiscount = (float) ($invoice->cash_discount ?? 0);
+    $productDiscount = max(0, $discount);
     $roundOff = (float) ($invoice->round_off ?? 0);
     $grandTotal = (float) ($invoice->grand_total ?? 0);
     $paidAmount = (float) ($invoice->paid_amount ?? 0);
@@ -186,18 +197,59 @@
     }
 
     $items = $invoice->items ?? collect();
+    $isTradeCustomer = (int) ($invoice->dealer_id ?? 0) > 0
+        || in_array(strtolower((string) ($invoice->dealer?->party_type ?? '')), ['dealer', 'reseller'], true);
+    $isDomestic = $items->isNotEmpty() && $items->every(
+        fn ($item) => strtolower((string) ($item->product_type ?: ($item->product?->invoice_group ?: 'professional'))) === 'domestic'
+    );
+    $displayPricing = $items->map(fn ($item) => \App\Support\InvoiceItemDisplay::pricing($item));
+    if ($isDomestic) {
+        $subtotal = (float) $displayPricing->sum('gross_amount');
+        $productDiscount = (float) $displayPricing->sum('discount_amount');
+    }
+    $formatLeadTime = static function ($value): string {
+        $value = trim((string) $value);
+
+        if ($value === '') {
+            return '';
+        }
+
+        return is_numeric($value) ? $value.' days' : $value;
+    };
+    $documentLeadTime = $formatLeadTime($invoice->lead_time ?? '');
+    $showLeadTime = false;
+    $showDiscount = $isDomestic;
+    $showReferenceMrp = $isDomestic;
+    $priceHeading = 'UNIT PRICE';
+    $additionalChargeRows = collect([
+        ['label' => 'Installation Charges', 'amount' => $installationCharge],
+        ['label' => 'Transport Charges', 'amount' => $transportCharge],
+        ['label' => 'Courier Charges', 'amount' => $courierCharge],
+        ['label' => 'Freight Charges', 'amount' => $freightCharge],
+        ['label' => 'Packing Charges', 'amount' => $packingCharge],
+        ['label' => 'Wooden Packing Charges', 'amount' => $woodenPackingCharge],
+    ])->filter(fn (array $charge) => $charge['amount'] > 0)->values();
 
     $taxRows = [];
     $taxableGrand = 0;
     $taxAmountGrand = 0;
 
     foreach ($items as $item) {
-        $qty = (float) ($item->qty ?? 0);
-        $rate = (float) ($item->rate ?? ($item->unit_price ?? 0));
-        $discountAmount = (float) ($item->discount_amount ?? 0);
-        $taxable = (float) ($item->taxable_value ?? max($qty * $rate - $discountAmount, 0));
+        $pricing = \App\Support\InvoiceItemDisplay::pricing($item);
+        $qty = $pricing['qty'];
+        $rate = $pricing['unit_price'];
+        $discountAmount = $pricing['discount_per_unit'];
         $taxPercent = (float) ($item->tax_percent ?? 0);
-        $taxAmount = (float) ($item->tax_amount ?? 0);
+        $netAmount = round($pricing['net_unit_price'] * $qty, 2);
+        $productType = strtolower((string) ($item->product_type ?: ($item->product?->invoice_group ?: 'professional')));
+        $fallbackTaxable = $productType === 'domestic' && $taxPercent > 0
+            ? round($netAmount * 100 / (100 + $taxPercent), 2)
+            : round($netAmount, 2);
+        $fallbackTax = $productType === 'domestic'
+            ? round($netAmount - $fallbackTaxable, 2)
+            : round($fallbackTaxable * $taxPercent / 100, 2);
+        $taxAmount = (float) ($item->tax_amount ?? $fallbackTax);
+        $taxable = (float) ($item->taxable_value ?? $fallbackTaxable);
         $hsn = trim((string) ($item->hsn_code ?? '-'));
 
         $taxableGrand += $taxable;
@@ -211,8 +263,6 @@
         ];
     }
 
-    $defaultTerms =
-        "- No warranty applicable for these products.\n- Goods once sold will not be accepted for return or exchange.\n- Transportation charges shall be borne by the customer (To-Pay basis).\n- Any physical damage is not covered under warranty.";
   @endphp
 
   <table>
@@ -235,11 +285,16 @@
       </td>
 
       <td style="width:35%; padding:0; vertical-align:top;">
-        <div class="title-box" style="border-bottom:1px solid #000; padding:10px 6px;">TAX INVOICE</div>
-        <div class="small" style="padding:8px 10px; line-height:1.7;">
+        <div class="title-box" style="border-bottom:1px solid #000; padding:7px 5px;">TAX INVOICE</div>
+        <div class="small" style="padding:6px 8px; line-height:1.5;">
           <div>Date : <strong>{{ $docDate }}</strong></div>
           <div>Invoice Number : <strong>{{ $docNo }}</strong></div>
           <div>Payment Mode : <strong>{{ $paymentMode }}</strong></div>
+          @if (strtoupper($paymentMode) === 'CREDIT')
+            <div>Credit Period : <strong>{{ (int) $invoice->credit_period_days }} days</strong></div>
+            <div>Due Date : <strong>{{ $dueDate ?: '-' }}</strong></div>
+          @endif
+          <div>Payment Type : <strong>{{ ucfirst($invoice->payment_type ?: '-') }}</strong></div>
           <div>Place Of Supply : <strong>{{ $placeOfSupply }}</strong></div>
           <div>Sales Person : <strong>{{ $salesPerson }}</strong></div>
         </div>
@@ -274,15 +329,41 @@
     </tr>
   </table>
 
+  <table class="mt-8">
+    <tr class="head">
+      <td style="width:50%;">DISPATCH FROM</td>
+      <td style="width:50%;">DISPATCH TO</td>
+    </tr>
+    <tr>
+      <td>
+        @if (filled($invoice->dispatch_from_address))
+          {!! nl2br(e($invoice->dispatch_from_address)) !!}
+        @else
+          <strong>{{ $companyName }}</strong><br>
+          {!! nl2br(e($companyAddress)) !!}
+        @endif
+      </td>
+      <td>
+        <strong>{{ $invoice->shipping_name ?: $invoice->customer_name ?: '-' }}</strong><br>
+        {!! nl2br(e($invoice->dispatch_address ?: $invoice->shipping_address ?: $invoice->billing_address ?: '-')) !!}
+      </td>
+    </tr>
+  </table>
+
   <table class="items-table mt-8">
     <thead>
       @if ($isIntraState)
         <tr class="items-head">
           <th rowspan="2" style="width:5%;">#</th>
-          <th rowspan="2" style="width:34%;">ITEM &amp; DESCRIPTION / PER RATE</th>
+          <th rowspan="2" style="width:25%;">ITEM &amp; DESCRIPTION</th>
           <th rowspan="2" style="width:11%;">MODEL<br>NUMBER</th>
+          @if ($showLeadTime)<th rowspan="2">LEAD TIME</th>@endif
           <th rowspan="2" style="width:7%;">Qty</th>
-          <th rowspan="2" style="width:10%;">Discount<br>Amount</th>
+          @if ($showReferenceMrp)<th rowspan="2" style="width:9%;">MRP</th>@endif
+          <th rowspan="2" style="width:10%;">{{ $priceHeading }}</th>
+          @if ($showDiscount)
+            <th rowspan="2" style="width:10%;">Discount Amount</th>
+          @endif
           <th rowspan="2" style="width:11%;">Taxable</th>
           <th colspan="2" style="width:12%;">CGST</th>
           <th colspan="2" style="width:12%;">SGST</th>
@@ -297,10 +378,15 @@
       @else
         <tr class="items-head">
           <th rowspan="2" style="width:5%;">#</th>
-          <th rowspan="2" style="width:38%;">ITEM &amp; DESCRIPTION / PER RATE</th>
+          <th rowspan="2" style="width:29%;">ITEM &amp; DESCRIPTION</th>
           <th rowspan="2" style="width:11%;">MODEL<br>NUMBER</th>
+          @if ($showLeadTime)<th rowspan="2">LEAD TIME</th>@endif
           <th rowspan="2" style="width:7%;">Qty</th>
-          <th rowspan="2" style="width:11%;">Discount<br>Amount</th>
+          @if ($showReferenceMrp)<th rowspan="2" style="width:9%;">MRP</th>@endif
+          <th rowspan="2" style="width:10%;">{{ $priceHeading }}</th>
+          @if ($showDiscount)
+            <th rowspan="2" style="width:11%;">Discount Amount</th>
+          @endif
           <th rowspan="2" style="width:11%;">Taxable</th>
           <th colspan="2" style="width:12%;">IGST</th>
           <th rowspan="2" style="width:10%;">Amount</th>
@@ -315,13 +401,26 @@
     <tbody>
       @forelse($items as $index => $item)
         @php
-          $qty = (float) ($item->qty ?? 0);
-          $rate = (float) ($item->rate ?? ($item->unit_price ?? 0));
-          $discountAmount = (float) ($item->discount_amount ?? 0);
-          $taxable = (float) ($item->taxable_value ?? max($qty * $rate - $discountAmount, 0));
+          $pricing = \App\Support\InvoiceItemDisplay::pricing($item);
+          $qty = $pricing['qty'];
+          $rate = $pricing['unit_price'];
+          $discountAmount = $pricing['discount_per_unit'];
+          $lineDiscount = $pricing['discount_amount'];
+          $netRate = $pricing['net_unit_price'];
+          $displayRate = $pricing['unit_price'];
+          $mrpDisplay = $pricing['mrp'];
           $taxPercent = (float) ($item->tax_percent ?? 0);
-          $taxAmount = (float) ($item->tax_amount ?? 0);
-          $lineTotal = (float) ($item->line_total ?? $taxable + $taxAmount);
+          $netAmount = round($pricing['net_unit_price'] * $qty, 2);
+          $productType = strtolower((string) ($item->product_type ?: ($item->product?->invoice_group ?: 'professional')));
+          $fallbackTaxable = $productType === 'domestic' && $taxPercent > 0
+              ? round($netAmount * 100 / (100 + $taxPercent), 2)
+              : round($netAmount, 2);
+          $fallbackTax = $productType === 'domestic'
+              ? round($netAmount - $fallbackTaxable, 2)
+              : round($fallbackTaxable * $taxPercent / 100, 2);
+          $taxAmount = (float) ($item->tax_amount ?? $fallbackTax);
+          $taxable = (float) ($item->taxable_value ?? $fallbackTaxable);
+          $lineTotal = (float) ($item->line_total ?? ($productType === 'domestic' ? $netAmount : $fallbackTaxable + $fallbackTax));
 
           $cgstPercent = $isIntraState ? $taxPercent / 2 : 0;
           $sgstPercent = $isIntraState ? $taxPercent / 2 : 0;
@@ -333,39 +432,60 @@
         <tr>
           <td class="center">{{ $index + 1 }}</td>
           <td class="item-desc">
-            <strong>{{ $item->item_name ?: '-' }}</strong><br>
-            Per Rate : {{ number_format($rate, 2) }}
+            <strong>{{ $item->item_name ?: '-' }}</strong>
             @if (!empty($item->description))
               <br>{{ $item->description }}
             @endif
+            @if (!empty($item->serial_numbers))<br><strong>S/N:</strong> {{ $item->serial_numbers }}@endif
           </td>
           <td class="center">{{ $item->model_number ?: '-' }}</td>
+          @if ($showLeadTime)<td class="center">{{ $formatLeadTime($item->lead_time ?? '') ?: '-' }}</td>@endif
           <td class="center nowrap">{{ $qtyDisplay }}</td>
-          <td class="right nowrap">{{ $discountAmount > 0 ? number_format($discountAmount, 2) : '0.00' }}</td>
-          <td class="right nowrap">{{ number_format($taxable, 2) }}</td>
+          @if ($showReferenceMrp)<td class="right nowrap">{{ $money($mrpDisplay) }}</td>@endif
+          <td class="right nowrap">{{ $money($displayRate) }}</td>
+          @if ($showDiscount)
+            <td class="right nowrap">{{ $money($lineDiscount) }}</td>
+          @endif
+          <td class="right nowrap">{{ $money($taxable) }}</td>
 
           @if ($isIntraState)
             <td class="center nowrap">{{ rtrim(rtrim(number_format($cgstPercent, 2), '0'), '.') }}%</td>
-            <td class="right nowrap">{{ number_format($cgstAmount, 2) }}</td>
+            <td class="right nowrap">{{ $money($cgstAmount) }}</td>
             <td class="center nowrap">{{ rtrim(rtrim(number_format($sgstPercent, 2), '0'), '.') }}%</td>
-            <td class="right nowrap">{{ number_format($sgstAmount, 2) }}</td>
+            <td class="right nowrap">{{ $money($sgstAmount) }}</td>
           @else
             <td class="center nowrap">{{ rtrim(rtrim(number_format($taxPercent, 2), '0'), '.') }}%</td>
-            <td class="right nowrap">{{ number_format($taxAmount, 2) }}</td>
+            <td class="right nowrap">{{ $money($taxAmount) }}</td>
           @endif
 
-          <td class="right nowrap">{{ number_format($lineTotal, 2) }}</td>
+          <td class="right nowrap">{{ $money($lineTotal) }}</td>
         </tr>
       @empty
         <tr>
-          <td colspan="{{ $isIntraState ? 11 : 9 }}" class="center">No items found</td>
+          <td colspan="{{ ($isIntraState ? 11 : 9) + ($showLeadTime ? 1 : 0) - ($showDiscount ? 0 : 1) + 1 + ($showReferenceMrp ? 1 : 0) }}" class="center">No items found</td>
         </tr>
       @endforelse
 
-      <tr>
-        <td colspan="{{ $isIntraState ? 10 : 8 }}" class="right bold">Discount</td>
-        <td class="right bold">{{ number_format($discount, 2) }}</td>
-      </tr>
+      @foreach ($additionalChargeRows as $charge)
+        <tr class="additional-charge-row">
+          <td></td>
+          <td class="item-desc"><strong>{{ $charge['label'] }}</strong></td>
+          <td></td>
+          @if ($showLeadTime)<td></td>@endif
+          <td></td>
+          @if ($showReferenceMrp)<td></td>@endif
+          <td></td>
+          @if ($showDiscount)<td></td>@endif
+          <td></td>
+          @if ($isIntraState)
+            <td></td><td></td><td></td><td></td>
+          @else
+            <td></td><td></td>
+          @endif
+          <td class="right nowrap">{{ number_format($charge['amount'], 2) }}</td>
+        </tr>
+      @endforeach
+
     </tbody>
   </table>
 
@@ -411,38 +531,49 @@
       <td style="width:45%; padding:0;">
         <table class="summary-table">
           <tr>
+            <td class="right bold" style="width:70%;">TOTAL PRODUCT AMOUNT</td>
+            <td class="right bold">{{ $money($subtotal) }}</td>
+          </tr>
+          @if ($showDiscount)
+            <tr>
+              <td class="right bold">TOTAL DISCOUNT AMOUNT</td>
+              <td class="right bold">{{ $money($productDiscount) }}</td>
+            </tr>
+          @endif
+          @if ($cashDiscount > 0)<tr><td class="right">Cash Discount</td><td class="right">-{{ $money($cashDiscount) }}</td></tr>@endif
+          <tr>
             <td class="right bold" style="width:70%;">TAXABLE AMOUNT</td>
-            <td class="right bold">{{ number_format($taxableGrand, 2) }}</td>
+            <td class="right bold">{{ $money($taxableGrand) }}</td>
           </tr>
           @if ($isIntraState)
             <tr>
               <td class="right">CGST</td>
-              <td class="right">{{ number_format($taxTotal / 2, 2) }}</td>
+              <td class="right">{{ $money($taxTotal / 2) }}</td>
             </tr>
             <tr>
               <td class="right">SGST</td>
-              <td class="right">{{ number_format($taxTotal / 2, 2) }}</td>
+              <td class="right">{{ $money($taxTotal / 2) }}</td>
             </tr>
           @else
             <tr>
               <td class="right">IGST</td>
-              <td class="right">{{ number_format($taxTotal, 2) }}</td>
+              <td class="right">{{ $money($taxTotal) }}</td>
             </tr>
           @endif
           <tr>
             <td class="right">Rounding</td>
-            <td class="right">{{ number_format($roundOff, 2) }}</td>
+            <td class="right">{{ $money($roundOff) }}</td>
           </tr>
           <tr>
-            <td class="right">Paid Amount</td>
-            <td class="right">{{ number_format($paidAmount, 2) }}</td>
+            <td class="right">Received Amount</td>
+            <td class="right">{{ $money($paidAmount) }}</td>
           </tr>
           <tr>
             <td class="right">Balance Amount</td>
-            <td class="right">{{ number_format($balanceAmount, 2) }}</td>
+            <td class="right">{{ $money($balanceAmount) }}</td>
           </tr>
           <tr>
-            <td colspan="2" class="summary-total">TOTAL : Rs. {{ number_format($grandTotal, 2) }}</td>
+            <td colspan="2" class="summary-total">TOTAL : {{ $currencySymbol }} {{ $money($grandTotal) }}</td>
           </tr>
         </table>
       </td>
@@ -479,17 +610,17 @@
     @forelse ($taxRows as $row)
       <tr>
         <td class="right">{{ $row['hsn'] }}</td>
-        <td class="right">{{ number_format($row['taxable'], 2) }}</td>
+        <td class="right">{{ $money($row['taxable']) }}</td>
         @if ($isIntraState)
           <td class="center">{{ rtrim(rtrim(number_format($row['rate'] / 2, 2), '0'), '.') }}%</td>
-          <td class="right">{{ number_format($row['tax_amount'] / 2, 2) }}</td>
+          <td class="right">{{ $money($row['tax_amount'] / 2) }}</td>
           <td class="center">{{ rtrim(rtrim(number_format($row['rate'] / 2, 2), '0'), '.') }}%</td>
-          <td class="right">{{ number_format($row['tax_amount'] / 2, 2) }}</td>
+          <td class="right">{{ $money($row['tax_amount'] / 2) }}</td>
         @else
           <td class="center">{{ rtrim(rtrim(number_format($row['rate'], 2), '0'), '.') }}%</td>
-          <td class="right">{{ number_format($row['tax_amount'], 2) }}</td>
+          <td class="right">{{ $money($row['tax_amount']) }}</td>
         @endif
-        <td class="right bold">{{ number_format($row['tax_amount'], 2) }}</td>
+        <td class="right bold">{{ $money($row['tax_amount']) }}</td>
       </tr>
     @empty
       <tr>
@@ -499,17 +630,17 @@
 
     <tr>
       <td class="right bold">Total</td>
-      <td class="right bold">{{ number_format($taxableGrand, 2) }}</td>
+      <td class="right bold">{{ $money($taxableGrand) }}</td>
       @if ($isIntraState)
         <td></td>
-        <td class="right bold">{{ number_format($taxAmountGrand / 2, 2) }}</td>
+        <td class="right bold">{{ $money($taxAmountGrand / 2) }}</td>
         <td></td>
-        <td class="right bold">{{ number_format($taxAmountGrand / 2, 2) }}</td>
+        <td class="right bold">{{ $money($taxAmountGrand / 2) }}</td>
       @else
         <td></td>
-        <td class="right bold">{{ number_format($taxAmountGrand, 2) }}</td>
+        <td class="right bold">{{ $money($taxAmountGrand) }}</td>
       @endif
-      <td class="right bold">{{ number_format($taxAmountGrand, 2) }}</td>
+      <td class="right bold">{{ $money($taxAmountGrand) }}</td>
     </tr>
   </table>
 
@@ -518,7 +649,7 @@
       <td style="width:65%;">
         <div class="bold" style="margin-bottom:6px;">Terms and Conditions</div>
         <div class="terms-list">
-          {!! nl2br(e($invoice->terms ?: $defaultTerms)) !!}
+          {!! nl2br(e($invoice->terms ?? '')) !!}
         </div>
       </td>
       <td style="width:35%; text-align:center; vertical-align:bottom;">
@@ -532,7 +663,7 @@
 
   <table class="mt-8">
     <tr>
-      <td class="thank-you">Thank you for your business - we truly appreciate your trust.</td>
+      <td class="thank-you">Thank you for your purchase! We appreciate your business.</td>
     </tr>
   </table>
 

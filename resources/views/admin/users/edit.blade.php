@@ -51,6 +51,8 @@
                   <input type="text" name="phone" value="{{ old('phone', $user->phone) }}" class="form-control">
                 </div>
 
+                @include('admin.users._staff_fields', ['user' => $user])
+
                 <div class="col-md-6">
                   <label class="form-label">New Password</label>
                   <input type="text" name="password" class="form-control"

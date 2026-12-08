@@ -25,6 +25,19 @@
     }
 
     $isIntraState = strtoupper(trim($invoice->tax_label ?? 'IGST')) !== 'IGST';
+    $money = fn ($value) => \App\Support\MoneyFormat::display($value);
+    $isDomesticInvoice = $invoice->items->isNotEmpty() && $invoice->items->every(
+        fn ($item) => strtolower((string) ($item->product_type ?: ($item->product?->invoice_group ?: 'professional'))) === 'domestic'
+    );
+    $displayPricing = $invoice->items->map(
+        fn ($item) => \App\Support\InvoiceItemDisplay::pricing($item)
+    );
+    $displaySubtotal = $isDomesticInvoice
+        ? (float) $displayPricing->sum('gross_amount')
+        : (float) ($invoice->subtotal ?? 0);
+    $displayDiscountTotal = $isDomesticInvoice
+        ? (float) $displayPricing->sum('discount_amount')
+        : (float) ($invoice->discount_total ?? 0);
     $routeBranch = request()->route('branch');
     $routeParams = $routeBranch
         ? ['branch' => is_object($routeBranch) ? $routeBranch->id : $routeBranch]
@@ -44,11 +57,22 @@
 
         <div class="d-flex flex-wrap gap-2">
           <a href="{{ route($rolePrefix . '.invoices.index', $routeParams) }}" class="btn btn-label-secondary">Back</a>
+          <a href="#edit-history" class="btn btn-label-secondary">Edit History</a>
           @if (\Illuminate\Support\Facades\Route::has($rolePrefix . '.invoices.edit'))
             <a href="{{ route($rolePrefix . '.invoices.edit', $invoiceRouteParams) }}" class="btn btn-primary">Edit</a>
           @endif
-          <a href="{{ route($rolePrefix . '.invoices.print', $invoiceRouteParams) }}" class="btn btn-label-dark"
-            target="_blank">Print</a>
+          @if (!empty($linkedVoucher) && \Illuminate\Support\Facades\Route::has($rolePrefix . '.vouchers.show'))
+            <a href="{{ route($rolePrefix . '.vouchers.show', array_merge($routeParams, ['voucher' => $linkedVoucher->id])) }}"
+              class="btn btn-label-info">View Voucher</a>
+          @endif
+          <div class="input-group" style="width: auto;">
+            <select class="form-select" id="invoice-print-type" aria-label="Invoice print type">
+              <option value="a4" @selected(($invoice->business?->invoice_print_type ?? 'a4') === 'a4')>A4</option>
+              <option value="thermal_58" @selected(($invoice->business?->invoice_print_type ?? '') === 'thermal_58')>Thermal 58mm</option>
+              <option value="thermal_80" @selected(($invoice->business?->invoice_print_type ?? '') === 'thermal_80')>Thermal 80mm</option>
+            </select>
+            <button type="button" class="btn btn-label-dark" id="print-invoice-button">Print</button>
+          </div>
           <a href="{{ route($rolePrefix . '.invoices.pdf', $invoiceRouteParams) }}" class="btn btn-label-secondary">PDF</a>
 
           @if (!empty($invoice->customer_email) && \Illuminate\Support\Facades\Route::has($rolePrefix . '.invoices.email'))
@@ -95,6 +119,24 @@
                   <td class="text-end pe-0">{{ $invoice->payment_mode ?? '-' }}</td>
                 </tr>
                 <tr>
+                  <th class="ps-0">Sales Person</th>
+                  <td class="text-end pe-0">{{ $invoice->marketingPerson?->name ?: ($invoice->marketing_person_name ?: '-') }}</td>
+                </tr>
+                @if (strtoupper((string) $invoice->payment_mode) === 'CREDIT')
+                  <tr>
+                    <th class="ps-0">Credit Period</th>
+                    <td class="text-end pe-0">{{ (int) $invoice->credit_period_days }} days</td>
+                  </tr>
+                  <tr>
+                    <th class="ps-0">Due Date</th>
+                    <td class="text-end pe-0">{{ $invoice->due_date?->format('d-m-Y') ?: '-' }}</td>
+                  </tr>
+                @endif
+                <tr>
+                  <th class="ps-0">Warranty Letter</th>
+                  <td class="text-end pe-0">{{ $invoice->attach_warranty_letter ? 'Master letter attached' : ($invoice->warrantyAttachments->isNotEmpty() ? $invoice->warrantyAttachments->count().' PDF file(s)' : 'Not attached') }}</td>
+                </tr>
+                <tr>
                   <th class="ps-0">Tax Type</th>
                   <td class="text-end pe-0">{{ $invoice->tax_label ?? '-' }}</td>
                 </tr>
@@ -117,6 +159,10 @@
                     @endphp
                     <span class="badge bg-label-{{ $statusClass }}">{{ ucfirst($paymentStatus) }}</span>
                   </td>
+                </tr>
+                <tr>
+                  <th class="ps-0">Advance Applied</th>
+                  <td class="text-end pe-0">{{ number_format((float) ($invoice->advance_applied_amount ?? 0), 2) }}</td>
                 </tr>
               </table>
             </div>
@@ -222,6 +268,18 @@
             </div>
           </div>
         </div>
+        <div class="col-md-6">
+          <div class="card h-100">
+            <div class="card-header border-bottom"><h5 class="mb-0">Dispatch From</h5></div>
+            <div class="card-body">{!! nl2br(e($invoice->dispatch_from_address ?: ($invoice->branch?->address ?: '-'))) !!}</div>
+          </div>
+        </div>
+        <div class="col-md-6">
+          <div class="card h-100">
+            <div class="card-header border-bottom"><h5 class="mb-0">Dispatch To</h5></div>
+            <div class="card-body">{!! nl2br(e($invoice->dispatch_address ?: ($invoice->shipping_address ?: ($invoice->billing_address ?: '-')))) !!}</div>
+          </div>
+        </div>
       </div>
 
       <div class="card mb-6">
@@ -238,9 +296,15 @@
                   <th>Model No</th>
                   <th>HSN</th>
                   <th class="text-end">Qty</th>
-                  <th class="text-end">Rate</th>
-                  <th class="text-end">Discount %</th>
-                  <th class="text-end">Discount Amt</th>
+                  <th>Product Type</th>
+                  <th>Price Type</th>
+                  @if ($isDomesticInvoice)<th class="text-end">MRP</th>@endif
+                  <th class="text-end">Unit Price</th>
+                  @if ($isDomesticInvoice)
+                    <th class="text-end">Discount %</th>
+                    <th class="text-end">Discount Amt</th>
+                  @endif
+                  <th class="text-end">Taxable</th>
                   <th class="text-end">Tax %</th>
                   <th class="text-end">Tax Amt</th>
                   <th class="text-end">Line Total</th>
@@ -248,22 +312,29 @@
               </thead>
               <tbody>
                 @forelse ($invoice->items as $index => $item)
+                  @php($linePricing = \App\Support\InvoiceItemDisplay::pricing($item))
                   <tr>
                     <td>{{ $index + 1 }}</td>
                     <td>{{ $item->item_name ?? '-' }}</td>
                     <td>{{ $item->model_number ?? '-' }}</td>
                     <td>{{ $item->hsn_code ?? '-' }}</td>
                     <td class="text-end">{{ number_format((float) $item->qty, 0) }}</td>
-                    <td class="text-end">{{ number_format((float) ($item->unit_price ?? $item->rate), 0) }}</td>
-                    <td class="text-end">{{ number_format((float) ($item->discount_percent ?? 0), 0) }}</td>
-                    <td class="text-end">{{ number_format((float) ($item->discount_amount ?? 0), 0) }}</td>
-                    <td class="text-end">{{ number_format((float) ($item->tax_percent ?? 0), 0) }}</td>
-                    <td class="text-end">{{ number_format((float) ($item->tax_amount ?? 0), 0) }}</td>
-                    <td class="text-end fw-semibold">{{ number_format((float) ($item->line_total ?? 0), 0) }}</td>
+                    <td>{{ ucfirst($item->product_type ?: 'professional') }}</td>
+                    <td>{{ \App\Services\ProductPriceService::TYPES[$item->price_type ?? 'listing_price'] ?? 'Listing Price' }}</td>
+                    @if ($isDomesticInvoice)<td class="text-end">{{ $money($linePricing['mrp']) }}</td>@endif
+                    <td class="text-end">{{ $money($linePricing['unit_price']) }}</td>
+                    @if ($isDomesticInvoice)
+                      <td class="text-end">{{ $money($linePricing['discount_percent']) }}</td>
+                      <td class="text-end">{{ $money($linePricing['discount_amount']) }}</td>
+                    @endif
+                    <td class="text-end">{{ $money($item->taxable_value ?? 0) }}</td>
+                    <td class="text-end">{{ $money($item->tax_percent ?? 0) }}</td>
+                    <td class="text-end">{{ $money($item->tax_amount ?? 0) }}</td>
+                    <td class="text-end fw-semibold">{{ $money($item->line_total ?? 0) }}</td>
                   </tr>
                 @empty
                   <tr>
-                    <td colspan="11" class="text-center text-muted">No items found.</td>
+                    <td colspan="{{ $isDomesticInvoice ? 15 : 12 }}" class="text-center text-muted">No items found.</td>
                   </tr>
                 @endforelse
               </tbody>
@@ -276,53 +347,82 @@
                 <table class="table table-bordered">
                   <tr>
                     <th>Subtotal</th>
-                    <td class="text-end">{{ number_format((float) $invoice->subtotal, 0) }}</td>
+                    <td class="text-end">{{ $money($displaySubtotal) }}</td>
                   </tr>
-                  <tr>
-                    <th>Discount</th>
-                    <td class="text-end">{{ number_format((float) $invoice->discount_total, 0) }}</td>
-                  </tr>
+                  @if ($isDomesticInvoice && $displayDiscountTotal > 0)
+                    <tr>
+                      <th>Total Discount Amount</th>
+                      <td class="text-end">{{ $money($displayDiscountTotal) }}</td>
+                    </tr>
+                  @endif
                   <tr>
                     <th>Taxable Amount</th>
                     <td class="text-end">
-                      {{ number_format((float) $invoice->subtotal - (float) $invoice->discount_total, 0) }}</td>
+                      {{ $money($invoice->items->sum(fn ($item) => (float) ($item->taxable_value ?? 0))) }}</td>
                   </tr>
 
                   @if ($isIntraState)
                     <tr>
                       <th>CGST</th>
-                      <td class="text-end">{{ number_format((float) $invoice->tax_total / 2, 0) }}</td>
+                      <td class="text-end">{{ number_format((float) $invoice->tax_total / 2, 2) }}</td>
                     </tr>
                     <tr>
                       <th>SGST</th>
-                      <td class="text-end">{{ number_format((float) $invoice->tax_total / 2, 0) }}</td>
+                      <td class="text-end">{{ number_format((float) $invoice->tax_total / 2, 2) }}</td>
                     </tr>
                   @else
                     <tr>
                       <th>IGST</th>
-                      <td class="text-end">{{ number_format((float) $invoice->tax_total, 0) }}</td>
+                      <td class="text-end">{{ number_format((float) $invoice->tax_total, 2) }}</td>
                     </tr>
                   @endif
 
-                  <tr>
-                    <th>Courier Charge</th>
-                    <td class="text-end">{{ number_format((float) ($invoice->courier_charge ?? 0), 2) }}</td>
-                  </tr>
+                  @if ((float) ($invoice->cash_discount ?? 0) > 0)
+                    <tr>
+                      <th>Cash Discount</th>
+                      <td class="text-end">-{{ $money($invoice->cash_discount) }}</td>
+                    </tr>
+                  @endif
+
+                  @if ((float) ($invoice->installation_charge ?? 0) > 0)
+                    <tr>
+                      <th>Installation Charges</th>
+                      <td class="text-end">{{ number_format((float) $invoice->installation_charge, 2) }}</td>
+                    </tr>
+                  @endif
+                  @if ((float) ($invoice->transport_charge ?? 0) > 0)
+                    <tr>
+                      <th>Transport Charges</th>
+                      <td class="text-end">{{ number_format((float) $invoice->transport_charge, 2) }}</td>
+                    </tr>
+                  @endif
+                  @if ((float) ($invoice->courier_charge ?? 0) > 0)
+                    <tr>
+                      <th>Courier Charges</th>
+                      <td class="text-end">{{ number_format((float) $invoice->courier_charge, 2) }}</td>
+                    </tr>
+                  @endif
+                  @if ((float) ($invoice->freight_charge ?? 0) > 0)
+                    <tr><th>Freight Charges</th><td class="text-end">{{ number_format((float) $invoice->freight_charge, 2) }}</td></tr>
+                  @endif
+                  @if ((float) ($invoice->packing_charge ?? 0) > 0)
+                    <tr><th>Packing Charges</th><td class="text-end">{{ number_format((float) $invoice->packing_charge, 2) }}</td></tr>
+                  @endif
                   <tr>
                     <th>Round Off</th>
-                    <td class="text-end">{{ number_format((float) $invoice->round_off, 0) }}</td>
+                    <td class="text-end">{{ number_format((float) $invoice->round_off, 2) }}</td>
                   </tr>
                   <tr>
                     <th>Grand Total</th>
-                    <td class="text-end fw-semibold">{{ number_format((float) $invoice->grand_total, 0) }}</td>
+                    <td class="text-end fw-semibold">{{ $money($invoice->grand_total) }}</td>
                   </tr>
                   <tr>
-                    <th>Paid</th>
-                    <td class="text-end text-success">{{ number_format((float) $invoice->paid_amount, 0) }}</td>
+                    <th>Received Amount</th>
+                    <td class="text-end text-success">{{ number_format((float) $invoice->paid_amount, 2) }}</td>
                   </tr>
                   <tr>
-                    <th>Pending</th>
-                    <td class="text-end text-danger">{{ number_format((float) $invoice->pending_amount, 0) }}</td>
+                    <th>Balance Amount</th>
+                    <td class="text-end text-danger">{{ number_format((float) $invoice->pending_amount, 2) }}</td>
                   </tr>
                 </table>
               </div>
@@ -330,6 +430,20 @@
           @endif
         </div>
       </div>
+
+      @if ($invoice->warrantyAttachments->isNotEmpty())
+        <div class="card mb-6">
+          <div class="card-header border-bottom"><h5 class="mb-0">Warranty Attachments</h5></div>
+          <div class="list-group list-group-flush">
+            @foreach ($invoice->warrantyAttachments as $attachment)
+              <div class="list-group-item d-flex justify-content-between align-items-center gap-3">
+                <span><i class="icon-base ti tabler-file-type-pdf text-danger me-2"></i>{{ $attachment->original_name }}</span>
+                <span class="text-nowrap"><a class="me-3" target="_blank" href="{{ route('document-attachments.download', ['attachment' => $attachment->id, 'inline' => 1]) }}">View</a><a href="{{ route('document-attachments.download', $attachment) }}">Download</a></span>
+              </div>
+            @endforeach
+          </div>
+        </div>
+      @endif
 
       <div class="row g-6">
         <div class="col-md-6">
@@ -364,6 +478,24 @@
         </div>
       </div>
 
+      @include('admin.partials.document-edit-log', [
+        'editLogs' => $editLogs ?? collect(),
+      ])
+
     </div>
   </div>
+@endsection
+
+@section('page-script')
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      const button = document.getElementById('print-invoice-button');
+      const select = document.getElementById('invoice-print-type');
+      const baseUrl = @json(route($rolePrefix . '.invoices.print', $invoiceRouteParams));
+      button?.addEventListener('click', () => {
+        const separator = baseUrl.includes('?') ? '&' : '?';
+        window.open(baseUrl + separator + 'print_type=' + encodeURIComponent(select?.value || 'a4'), '_blank', 'noopener');
+      });
+    });
+  </script>
 @endsection

@@ -2,8 +2,8 @@
 
 namespace App\Models;
 
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class InvoiceItem extends Model
@@ -19,6 +19,10 @@ class InvoiceItem extends Model
         'model_number',
         'qty',
         'unit_name',
+        'price_type',
+        'product_type',
+        'mrp_snapshot',
+        'purchase_price_snapshot',
         'rate',
         'amount',
         'unit_price',
@@ -31,6 +35,8 @@ class InvoiceItem extends Model
         'line_total',
         'branch_id',
         'shipping_name',
+        'lead_time',
+        'serial_numbers',
         'created_by',
     ];
 
@@ -47,6 +53,8 @@ class InvoiceItem extends Model
             'tax_percent' => 'decimal:2',
             'tax_amount' => 'decimal:2',
             'line_total' => 'decimal:2',
+            'mrp_snapshot' => 'decimal:2',
+            'purchase_price_snapshot' => 'decimal:2',
         ];
     }
 

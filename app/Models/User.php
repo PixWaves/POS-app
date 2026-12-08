@@ -26,14 +26,24 @@ class User extends Authenticatable implements MustVerifyEmail
         'username',
         'email',
         'phone',
+        'employee_code',
         'password',
+        'profile_photo_path',
         'designation',
+        'department',
+        'date_of_joining',
+        'date_of_birth',
         'address',
         'city',
         'state',
         'pincode',
+        'emergency_contact_name',
+        'emergency_contact_phone',
+        'employment_status',
         'status',
         'can_login',
+        'default_branch_id',
+        'is_branch_restricted',
         'email_verified_at',
         'last_login_at',
         'created_by',
@@ -51,6 +61,8 @@ class User extends Authenticatable implements MustVerifyEmail
         return [
             'email_verified_at' => 'datetime',
             'last_login_at' => 'datetime',
+            'date_of_joining' => 'date',
+            'date_of_birth' => 'date',
             'password' => 'hashed',
             'status' => 'boolean',
             'can_login' => 'boolean',
@@ -111,7 +123,38 @@ public function hasBranchAccess($branchId): bool
         return true;
     }
 
+    if (!empty($this->default_branch_id) && (int) $this->default_branch_id === (int) $branchId) {
+        return true;
+    }
+
     return $this->branches()->where('branches.id', $branchId)->exists();
+}
+
+public function preferredBranchId(?int $candidateBranchId = null): ?int
+{
+    if ($candidateBranchId && $this->hasBranchAccess($candidateBranchId)) {
+        return $candidateBranchId;
+    }
+
+    if (!empty($this->default_branch_id) && $this->hasBranchAccess((int) $this->default_branch_id)) {
+        return (int) $this->default_branch_id;
+    }
+
+    if (! $this->hasBusinessWideBranchAccess()) {
+        $assignedBranchId = $this->branches()
+            ->where('branches.status', true)
+            ->orderByDesc('branch_user.is_primary')
+            ->orderBy('branches.id')
+            ->value('branches.id');
+
+        return $assignedBranchId ? (int) $assignedBranchId : null;
+    }
+
+    return Branch::query()
+        ->where('business_id', $this->business_id)
+        ->where('status', true)
+        ->orderBy('id')
+        ->value('id');
 }
 
 public function createdStockTransfers()

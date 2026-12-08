@@ -262,31 +262,31 @@
         <div class="mb-3">
           <label class="form-label">Bank Name</label>
           <input type="text" name="bank_name" class="form-control"
-            value="{{ old('bank_name', $proformaInvoice->bank_name ?? 'AXIS BANK - Chrompet') }}">
+            value="{{ auth()->user()->business?->bank_name }}" readonly>
         </div>
 
         <div class="mb-3">
           <label class="form-label">Account Name</label>
           <input type="text" name="bank_account_name" class="form-control"
-            value="{{ old('bank_account_name', $proformaInvoice->bank_account_name ?? 'NEXTGEN PRO KITCHEN SOLUTIONS PRIVATE LIMITED') }}">
+            value="{{ auth()->user()->business?->bank_account_name }}" readonly>
         </div>
 
         <div class="mb-3">
           <label class="form-label">Account No</label>
           <input type="text" name="bank_account_no" class="form-control"
-            value="{{ old('bank_account_no', $proformaInvoice->bank_account_no ?? '925020009586482') }}">
+            value="{{ auth()->user()->business?->bank_account_number }}" readonly>
         </div>
 
         <div class="mb-3">
           <label class="form-label">IFSC</label>
           <input type="text" name="bank_ifsc" class="form-control"
-            value="{{ old('bank_ifsc', $proformaInvoice->bank_ifsc ?? 'UTIB0006049') }}">
+            value="{{ auth()->user()->business?->bank_ifsc }}" readonly>
         </div>
 
         <div class="mb-3">
           <label class="form-label">UPI ID</label>
           <input type="text" name="upi_id" class="form-control"
-            value="{{ old('upi_id', $proformaInvoice->upi_id ?? '') }}">
+            value="{{ auth()->user()->business?->upi_id }}" readonly>
         </div>
 
         <div class="mb-3">

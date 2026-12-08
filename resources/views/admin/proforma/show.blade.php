@@ -36,6 +36,7 @@
             $rolePrefix = 'admin';
         }
 
+        $currencySymbol = auth()->user()->business?->currency_symbol ?: html_entity_decode('&#8377;', ENT_QUOTES, 'UTF-8');
         $status = strtolower($proformaInvoice->status ?? 'draft');
         $statusClass = match ($status) {
             'sent' => 'bg-label-info',
@@ -50,6 +51,7 @@
             ? ['branch' => is_object($routeBranch) ? $routeBranch->id : $routeBranch]
             : [];
         $proformaRouteParams = array_merge($routeParams, ['proformaInvoice' => $proformaInvoice->id]);
+        $convertedInvoice = $proformaInvoice->convertedInvoice;
         $customerState = strtoupper(trim(preg_replace('/\s+/', ' ', (string) ($proformaInvoice->customer_state ?? ''))));
         $storedTaxLabel = strtoupper(trim((string) ($proformaInvoice->tax_label ?? '')));
         $proformaTaxLabel =
@@ -57,6 +59,19 @@
             || ($customerState === '' && in_array($storedTaxLabel, ['GST', 'CGST/SGST'], true))
                 ? 'GST'
                 : 'IGST';
+        $money = fn ($value) => \App\Support\MoneyFormat::display($value);
+        $isDomesticDocument = $proformaInvoice->items->isNotEmpty() && $proformaInvoice->items->every(
+            fn ($item) => strtolower((string) ($item->product_type ?: ($item->product?->invoice_group ?: 'professional'))) === 'domestic'
+        );
+        $displayPricing = $proformaInvoice->items->map(
+            fn ($item) => \App\Support\InvoiceItemDisplay::pricing($item, false)
+        );
+        $displaySubtotal = $isDomesticDocument
+            ? (float) $displayPricing->sum('gross_amount')
+            : (float) ($proformaInvoice->subtotal ?? 0);
+        $displayDiscountTotal = $isDomesticDocument
+            ? (float) $displayPricing->sum('discount_amount')
+            : (float) ($proformaInvoice->discount_total ?? 0);
       @endphp
 
       <div class="card mb-6">
@@ -83,6 +98,9 @@
               </form>
             @endif
 
+            <a href="#edit-history" class="btn btn-sm btn-label-secondary">
+              <i class="icon-base ti tabler-history me-1"></i>Edit History
+            </a>
             @if (\Illuminate\Support\Facades\Route::has($rolePrefix . '.proforma.edit'))
               <a href="{{ route($rolePrefix . '.proforma.edit', $proformaRouteParams) }}"
                 class="btn btn-sm btn-primary"><i class="icon-base ti tabler-edit me-1"></i>Edit</a>
@@ -122,6 +140,15 @@
               </p>
               <p class="mb-1"><strong>Place of Supply:</strong> {{ $proformaInvoice->customer_state ?: 'Tamil Nadu' }}
               </p>
+              <p class="mb-1"><strong>Created By:</strong> {{ $proformaInvoice->creator?->name ?: '-' }}</p>
+              <p class="mb-1"><strong>Format:</strong> {{ ucfirst($proformaInvoice->invoice_format ?: 'professional') }}</p>
+              <p class="mb-1"><strong>Payment Mode:</strong> {{ $proformaInvoice->payment_mode ?: '-' }}</p>
+              @if (strtoupper((string) $proformaInvoice->payment_mode) === 'CREDIT')
+                <p class="mb-1"><strong>Credit Period:</strong> {{ (int) $proformaInvoice->credit_period_days }} days</p>
+              @endif
+              <p class="mb-1"><strong>Warranty Letter:</strong> {{ $proformaInvoice->attach_warranty_letter ? 'Master letter attached' : ($proformaInvoice->warrantyAttachments->isNotEmpty() ? $proformaInvoice->warrantyAttachments->count().' PDF file(s)' : 'Not attached') }}</p>
+              <p class="mb-1"><strong>Created At:</strong>
+                {{ $proformaInvoice->created_at ? $proformaInvoice->created_at->format('d/m/Y h:i A') : '-' }}</p>
             </div>
 
             <div class="col-md-4">
@@ -130,14 +157,53 @@
               <p class="mb-1"><strong>Phone:</strong> {{ $proformaInvoice->customer_phone ?: '-' }}</p>
               <p class="mb-1"><strong>Email:</strong> {{ $proformaInvoice->customer_email ?: '-' }}</p>
               <p class="mb-1"><strong>GSTIN:</strong> {{ $proformaInvoice->customer_gstin ?: '-' }}</p>
+              <p class="mb-1"><strong>Marketer ID:</strong> {{ $proformaInvoice->marketer_id ?: '-' }}</p>
+              <p class="mb-1"><strong>Sales Person:</strong> {{ $proformaInvoice->marketingPerson?->name ?: ($proformaInvoice->marketing_person_name ?: '-') }}</p>
+              <p class="mb-1"><strong>Lead Source:</strong> {{ $proformaInvoice->lead_source ?: '-' }}</p>
             </div>
 
             <div class="col-md-4">
               <h6 class="mb-3">Addresses</h6>
               <p class="mb-2"><strong>Billing:</strong><br>{{ $proformaInvoice->billing_address ?: '-' }}</p>
               <p class="mb-0"><strong>Shipping:</strong><br>{{ $proformaInvoice->shipping_address ?: '-' }}</p>
+              @if (filled($proformaInvoice->dispatch_from_address))
+                <p class="mb-0 mt-3"><strong>Dispatch From:</strong><br>{{ $proformaInvoice->dispatch_from_address }}</p>
+              @endif
+              @if (filled($proformaInvoice->dispatch_address))
+                <p class="mb-0 mt-3"><strong>Dispatch To:</strong><br>{{ $proformaInvoice->dispatch_address }}</p>
+              @endif
+              <p class="mb-0 mt-3"><strong>Converted Tax Invoice:</strong><br>
+                @if ($convertedInvoice && \Illuminate\Support\Facades\Route::has($rolePrefix . '.invoices.show'))
+                  <a href="{{ route($rolePrefix . '.invoices.show', array_merge($routeParams, ['invoice' => $convertedInvoice->id])) }}">
+                    {{ $convertedInvoice->document_no }}
+                  </a>
+                @else
+                  -
+                @endif
+              </p>
+              <div class="mt-3">
+                <strong>Issuing Branch:</strong><br>
+                {{ $proformaInvoice->branch?->name ?: '-' }}<br>
+                {{ $proformaInvoice->branch?->address ?: '-' }}<br>
+                Phone: {{ $proformaInvoice->branch?->phone ?: '-' }}<br>
+                Email: {{ $proformaInvoice->branch?->email ?: '-' }}
+              </div>
             </div>
           </div>
+
+          @if ($proformaInvoice->warrantyAttachments->isNotEmpty())
+            <div class="card border shadow-none mb-5">
+              <div class="card-header border-bottom"><h5 class="mb-0">Warranty Attachments</h5></div>
+              <div class="list-group list-group-flush">
+                @foreach ($proformaInvoice->warrantyAttachments as $attachment)
+                  <div class="list-group-item d-flex justify-content-between align-items-center gap-3">
+                    <span><i class="icon-base ti tabler-file-type-pdf text-danger me-2"></i>{{ $attachment->original_name }}</span>
+                    <span class="text-nowrap"><a class="me-3" target="_blank" href="{{ route('document-attachments.download', ['attachment' => $attachment->id, 'inline' => 1]) }}">View</a><a href="{{ route('document-attachments.download', $attachment) }}">Download</a></span>
+                  </div>
+                @endforeach
+              </div>
+            </div>
+          @endif
 
           <div class="table-responsive">
             <table class="table table-bordered align-middle">
@@ -148,8 +214,11 @@
                   <th>Model No</th>
                   <th>HSN</th>
                   <th class="text-end">Qty</th>
-                  <th class="text-end">Rate</th>
-                  <th class="text-end">Discount %</th>
+                  <th>Product Type</th>
+                  <th>Price Type</th>
+                  @if ($isDomesticDocument)<th class="text-end">MRP</th>@endif
+                  <th class="text-end">Unit Price</th>
+                  @if ($isDomesticDocument)<th class="text-end">Discount %</th>@endif
                   <th class="text-end">Taxable Value</th>
                   <th class="text-end">Tax %</th>
                   <th class="text-end">Amount</th>
@@ -157,10 +226,12 @@
               </thead>
               <tbody>
                 @foreach ($proformaInvoice->items as $index => $item)
+                  @php($linePricing = \App\Support\InvoiceItemDisplay::pricing($item, false))
                   <tr>
                     <td>{{ $index + 1 }}</td>
                     <td>
-                      {{ $item->item_name }}
+                      <div class="fw-semibold">{{ $item->item_name }}</div>
+                      <small class="text-muted">Unit Price: {{ $money($linePricing['unit_price']) }}</small>
                       @if ($item->description)
                         <br><small>{{ $item->description }}</small>
                       @endif
@@ -168,11 +239,14 @@
                     <td>{{ $item->model_number ?: '-' }}</td>
                     <td>{{ $item->hsn_code ?: '-' }}</td>
                     <td class="text-end">{{ number_format((float) $item->qty, 0) }}</td>
-                    <td class="text-end">{{ number_format((float) $item->unit_price, 2) }}</td>
-                    <td class="text-end">{{ number_format((float) $item->discount_percent, 0) }}%</td>
-                    <td class="text-end">{{ number_format((float) $item->taxable_value, 2) }}</td>
+                    <td>{{ ucfirst($item->product_type ?: 'professional') }}</td>
+                    <td>{{ \App\Services\ProductPriceService::TYPES[$item->price_type ?? 'listing_price'] ?? 'Listing Price' }}</td>
+                    @if ($isDomesticDocument)<td class="text-end">{{ $money($linePricing['mrp']) }}</td>@endif
+                    <td class="text-end">{{ $money($linePricing['unit_price']) }}</td>
+                    @if ($isDomesticDocument)<td class="text-end">{{ $money($linePricing['discount_percent']) }}%</td>@endif
+                    <td class="text-end">{{ $money($item->taxable_value) }}</td>
                     <td class="text-end">{{ number_format((float) $item->tax_percent, 0) }}%</td>
-                    <td class="text-end">{{ number_format((float) $item->line_total, 2) }}</td>
+                    <td class="text-end">{{ $money($item->line_total) }}</td>
                   </tr>
                 @endforeach
               </tbody>
@@ -184,21 +258,61 @@
               <table class="table table-sm">
                 <tr>
                   <th>Subtotal</th>
-                  <td class="text-end">₹ {{ number_format((float) $proformaInvoice->subtotal, 2) }}</td>
+                  <td class="text-end">{{ $currencySymbol }} {{ number_format($displaySubtotal, 2) }}</td>
                 </tr>
                 <tr>
-                  <th>Discount</th>
-                  <td class="text-end">- ₹ {{ number_format((float) $proformaInvoice->discount_total, 2) }}</td>
+                  <th>Total Discount Amount</th>
+                  <td class="text-end">- {{ $currencySymbol }} {{ number_format($displayDiscountTotal, 2) }}</td>
                 </tr>
+                <tr>
+                  <th>Taxable Amount</th>
+                  <td class="text-end">{{ $currencySymbol }} {{ number_format($proformaInvoice->items->sum(fn ($item) => (float) ($item->taxable_value ?? 0)), 2) }}</td>
+                </tr>
+                @if ((float) ($proformaInvoice->cash_discount ?? 0) > 0)
+                  <tr>
+                    <th class="fw-normal">Cash Discount</th>
+                    <td class="text-end">- {{ $currencySymbol }} {{ number_format((float) $proformaInvoice->cash_discount, 2) }}</td>
+                  </tr>
+                @endif
                 <tr>
                   <th>{{ $proformaTaxLabel }} Total</th>
-                  <td class="text-end">₹ {{ number_format((float) $proformaInvoice->tax_total, 2) }}</td>
+                  <td class="text-end">{{ $currencySymbol }} {{ number_format((float) $proformaInvoice->tax_total, 2) }}</td>
+                </tr>
+                @if ((float) ($proformaInvoice->installation_charge ?? 0) > 0)
+                  <tr>
+                    <th>Installation Charges</th>
+                    <td class="text-end">{{ $currencySymbol }} {{ number_format((float) $proformaInvoice->installation_charge, 2) }}</td>
+                  </tr>
+                @endif
+                @if ((float) ($proformaInvoice->transport_charge ?? 0) > 0)
+                  <tr>
+                    <th>Transport Charges</th>
+                    <td class="text-end">{{ $currencySymbol }} {{ number_format((float) $proformaInvoice->transport_charge, 2) }}</td>
+                  </tr>
+                @endif
+                @if ((float) ($proformaInvoice->courier_charge ?? 0) > 0)
+                  <tr>
+                    <th>Courier Charges</th>
+                    <td class="text-end">{{ $currencySymbol }} {{ number_format((float) $proformaInvoice->courier_charge, 2) }}</td>
+                  </tr>
+                @endif
+                @if ((float) ($proformaInvoice->freight_charge ?? 0) > 0)
+                  <tr><th>Freight Charges</th><td class="text-end">{{ $currencySymbol }} {{ number_format((float) $proformaInvoice->freight_charge, 2) }}</td></tr>
+                @endif
+                @if ((float) ($proformaInvoice->packing_charge ?? 0) > 0)
+                  <tr><th>Packing Charges</th><td class="text-end">{{ $currencySymbol }} {{ number_format((float) $proformaInvoice->packing_charge, 2) }}</td></tr>
+                @endif
+                <tr>
+                  <th>Round Off</th>
+                  <td class="text-end">{{ $currencySymbol }} {{ number_format((float) $proformaInvoice->round_off, 2) }}</td>
                 </tr>
                 <tr>
                   <th>Grand Total</th>
-                  <td class="text-end"><strong>₹ {{ number_format((float) $proformaInvoice->grand_total, 2) }}</strong>
+                  <td class="text-end"><strong>{{ $currencySymbol }} {{ number_format((float) $proformaInvoice->grand_total, 2) }}</strong>
                   </td>
                 </tr>
+                <tr><th>Received Amount</th><td class="text-end">{{ $currencySymbol }} {{ number_format((float) ($proformaInvoice->paid_amount ?? 0), 2) }}</td></tr>
+                <tr><th>Balance Amount</th><td class="text-end">{{ $currencySymbol }} {{ number_format(max((float) $proformaInvoice->grand_total - (float) ($proformaInvoice->paid_amount ?? 0), 0), 2) }}</td></tr>
                 <tr>
                   <th>Amount in Words</th>
                   <td class="text-end">{{ $proformaInvoice->amount_in_words ?: '-' }}</td>
@@ -224,6 +338,11 @@
           </div>
         </div>
       </div>
+
+      @include('admin.partials.document-edit-log', [
+        'editLogs' => $editLogs ?? collect(),
+        'currencySymbol' => $currencySymbol,
+      ])
     </div>
   </div>
 @endsection

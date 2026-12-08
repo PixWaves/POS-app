@@ -3,8 +3,8 @@
 namespace Database\Seeders;
 
 use Illuminate\Database\Seeder;
-use Spatie\Permission\Models\Role;
 use Spatie\Permission\Models\Permission;
+use Spatie\Permission\Models\Role;
 use Spatie\Permission\PermissionRegistrar;
 
 class RolesAndPermissionsSeeder extends Seeder
@@ -55,9 +55,27 @@ class RolesAndPermissionsSeeder extends Seeder
             'invoice.print',
             'invoice.email',
             'invoice.pdf',
+            'collections.view',
+            'collections.update',
 
             'accounts.view',
             'accounts.update',
+            'reports.sales.view',
+            'reports.tax.view',
+            'reports.financial.view',
+            'voucher.view',
+            'voucher.create',
+            'voucher.update',
+            'dealer.view',
+            'dealer.create',
+            'dealer.update',
+
+            'marketing-person.view',
+            'marketing-person.create',
+            'marketing-person.update',
+            'marketing-person.delete',
+            'reports.marketing-sales.view',
+            'reports.invoices.view',
 
             'delivery.view',
             'delivery.update',
@@ -74,11 +92,34 @@ class RolesAndPermissionsSeeder extends Seeder
         $sales = Role::firstOrCreate(['name' => 'Sales']);
         $accounts = Role::firstOrCreate(['name' => 'Accounts']);
         $auditor = Role::firstOrCreate(['name' => 'Auditor']);
+        $directors = Role::firstOrCreate(['name' => 'Directors']);
         $delivery = Role::firstOrCreate(['name' => 'Delivery']);
+        $crm = Role::firstOrCreate(['name' => 'CRM']);
 
         $superAdmin->givePermissionTo(Permission::all());
 
         $admin->givePermissionTo(Permission::all());
+
+        $directors->givePermissionTo([
+            'dashboard.view',
+            'business.view',
+            'inventory.view',
+            'quotation.view',
+            'quotation.print',
+            'quotation.pdf',
+            'proforma.view',
+            'proforma.print',
+            'proforma.pdf',
+            'invoice.view',
+            'invoice.print',
+            'invoice.pdf',
+            'accounts.view',
+            'reports.sales.view',
+            'reports.tax.view',
+            'reports.financial.view',
+            'voucher.view',
+            'dealer.view',
+        ]);
 
         $billing->givePermissionTo([
             'dashboard.view',
@@ -100,6 +141,8 @@ class RolesAndPermissionsSeeder extends Seeder
             'invoice.print',
             'invoice.email',
             'invoice.pdf',
+            'collections.view',
+            'collections.update',
         ]);
 
         $sales->givePermissionTo([
@@ -148,6 +191,15 @@ class RolesAndPermissionsSeeder extends Seeder
             'proforma.view',
             'quotation.view',
             'purchase_order.view',
+            'reports.sales.view',
+            'reports.tax.view',
+            'reports.financial.view',
+            'voucher.view',
+            'voucher.create',
+            'voucher.update',
+            'dealer.view',
+            'dealer.create',
+            'dealer.update',
         ]);
 
         $auditor->givePermissionTo([
@@ -171,6 +223,17 @@ class RolesAndPermissionsSeeder extends Seeder
             'delivery.view',
             'delivery.update',
             'invoice.view',
+        ]);
+
+        $crm->givePermissionTo([
+            'dashboard.view',
+            'quotation.view',
+            'proforma.view',
+            'invoice.view',
+            'invoice.print',
+            'invoice.pdf',
+            'collections.view',
+            'collections.update',
         ]);
     }
 }

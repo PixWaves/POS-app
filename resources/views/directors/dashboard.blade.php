@@ -1,4 +1,4 @@
-@extends('layouts.app')
+@extends('layouts.layoutMaster')
 
 @section('title', 'Directors Dashboard')
 

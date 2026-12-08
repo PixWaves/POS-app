@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class InventoryImportRequest extends FormRequest
 {
@@ -16,6 +17,7 @@ class InventoryImportRequest extends FormRequest
         return [
             'file' => ['required', 'file', 'mimes:xlsx,xls,csv'],
             'branch_id' => ['nullable', 'integer', 'exists:branches,id'],
+            'invoice_group' => ['nullable', Rule::in(['domestic', 'professional'])],
         ];
     }
 }

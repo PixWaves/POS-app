@@ -3,6 +3,12 @@
 @section('title', 'My Profile')
 
 @section('content')
+  @php
+    $profilePhotoUrl = $user->profile_photo_path
+        ? asset('storage/' . $user->profile_photo_path)
+        : $user->profile_photo_url;
+  @endphp
+
   <div class="row g-6">
     <div class="col-12">
       @include('components.app-alerts')
@@ -12,7 +18,7 @@
       <div class="card">
         <div class="card-body text-center">
           <div class="mb-4">
-            <img src="{{ $user->profile_photo_url }}" alt="{{ $user->name }}" class="rounded-circle"
+            <img src="{{ $profilePhotoUrl }}" alt="{{ $user->name }}" class="rounded-circle"
               style="width: 110px; height: 110px; object-fit: cover;">
           </div>
           <h5 class="mb-1">{{ $user->name }}</h5>
@@ -31,18 +37,29 @@
             @method('PUT')
 
             <div class="mb-4">
-              <label class="form-label">Current Password</label>
-              <input type="password" name="current_password" class="form-control" required>
+              <label class="form-label" for="current_password">Current Password</label>
+              <input type="password" id="current_password" name="current_password"
+                class="form-control @error('current_password') is-invalid @enderror"
+                autocomplete="current-password" required>
+              @error('current_password')
+                <div class="invalid-feedback">{{ $message }}</div>
+              @enderror
             </div>
 
             <div class="mb-4">
-              <label class="form-label">New Password</label>
-              <input type="password" name="password" class="form-control" required>
+              <label class="form-label" for="new_password">New Password</label>
+              <input type="password" id="new_password" name="password"
+                class="form-control @error('password') is-invalid @enderror"
+                autocomplete="new-password" minlength="8" required>
+              @error('password')
+                <div class="invalid-feedback">{{ $message }}</div>
+              @enderror
             </div>
 
             <div class="mb-4">
-              <label class="form-label">Confirm Password</label>
-              <input type="password" name="password_confirmation" class="form-control" required>
+              <label class="form-label" for="password_confirmation">Confirm Password</label>
+              <input type="password" id="password_confirmation" name="password_confirmation"
+                class="form-control" autocomplete="new-password" minlength="8" required>
             </div>
 
             <button type="submit" class="btn btn-primary">
@@ -87,8 +104,9 @@
 
               <div class="col-md-6">
                 <label class="form-label">Designation</label>
-                <input type="text" name="designation" class="form-control"
-                  value="{{ old('designation', $user->designation) }}">
+                <input type="text" class="form-control"
+                  value="{{ $user->getRoleNames()->implode(', ') ?: $user->designation }}" readonly>
+                <div class="form-text">Designation is taken from assigned role.</div>
               </div>
 
               <div class="col-md-6">

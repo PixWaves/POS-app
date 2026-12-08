@@ -2,9 +2,28 @@
 
 @section('title', 'Voucher Report')
 
+@section('vendor-style')
+  @vite(['resources/assets/vendor/libs/sweetalert2/sweetalert2.scss'])
+@endsection
+
+@section('vendor-script')
+  @vite(['resources/assets/vendor/libs/sweetalert2/sweetalert2.js'])
+@endsection
+
 @section('content')
   @php
-    $money = fn ($value) => 'Rs. ' . number_format((float) $value, 2);
+    $currencySymbol = auth()->user()->business?->currency_symbol ?: html_entity_decode('&#8377;', ENT_QUOTES, 'UTF-8');
+    $money = fn ($value) => $currencySymbol . ' ' . number_format((float) $value, 2);
+    $balanceSheet = $statementSummary['balance_sheet'];
+    $profitAndLoss = $statementSummary['profit_and_loss'];
+    $badgeClass = fn ($type) => match ($type) {
+        'asset' => 'info',
+        'liability' => 'warning',
+        'income' => 'success',
+        'expense' => 'danger',
+        'equity' => 'primary',
+        default => 'secondary',
+    };
   @endphp
 
   <div class="row g-4">
@@ -41,6 +60,9 @@
               <a href="{{ route($rolePrefix . '.reports.vouchers.csv', request()->query()) }}" class="btn btn-outline-success">
                 Export CSV
               </a>
+              <a href="{{ route($rolePrefix . '.reports.vouchers.excel', request()->query()) }}" class="btn btn-outline-primary">
+                Export Excel
+              </a>
               <a href="{{ route($rolePrefix . '.reports.vouchers.pdf', request()->query()) }}" class="btn btn-outline-danger">
                 Export PDF
               </a>
@@ -65,8 +87,11 @@
                 <label class="form-label">Voucher Type</label>
                 <select name="type" class="form-select">
                   <option value="">All Types</option>
+                  <option value="asset" @selected($filters['type'] === 'asset')>Asset</option>
+                  <option value="liability" @selected($filters['type'] === 'liability')>Liability</option>
                   <option value="income" @selected($filters['type'] === 'income')>Income</option>
                   <option value="expense" @selected($filters['type'] === 'expense')>Expense</option>
+                  <option value="equity" @selected($filters['type'] === 'equity')>Equity</option>
                 </select>
               </div>
 
@@ -75,8 +100,7 @@
                 <select name="payment_mode" class="form-select">
                   <option value="">All Modes</option>
                   <option value="cash" @selected($filters['payment_mode'] === 'cash')>Cash</option>
-                  <option value="bank" @selected($filters['payment_mode'] === 'bank')>Bank</option>
-                  <option value="upi" @selected($filters['payment_mode'] === 'upi')>UPI</option>
+                  <option value="online" @selected($filters['payment_mode'] === 'online')>Online</option>
                 </select>
               </div>
 
@@ -132,6 +156,7 @@
         <div class="card-body">
           <span class="text-muted d-block mb-1">Income</span>
           <h4 class="mb-0 text-success">{{ $money($summary['income_total'] ?? 0) }}</h4>
+          <div class="small text-muted">Voucher {{ $money($summary['voucher_income_total'] ?? 0) }} | Invoice {{ $money($summary['invoice_income_total'] ?? 0) }}</div>
         </div>
       </div>
     </div>
@@ -140,6 +165,7 @@
         <div class="card-body">
           <span class="text-muted d-block mb-1">Expense</span>
           <h4 class="mb-0 text-danger">{{ $money($summary['expense_total'] ?? 0) }}</h4>
+          <div class="small text-muted">Voucher {{ $money($summary['voucher_expense_total'] ?? 0) }} | Invoice {{ $money($summary['invoice_expense_total'] ?? 0) }}</div>
         </div>
       </div>
     </div>
@@ -154,8 +180,9 @@
     <div class="col-md-6 col-xl-2">
       <div class="card h-100">
         <div class="card-body">
-          <span class="text-muted d-block mb-1">GST</span>
+          <span class="text-muted d-block mb-1">IGST / GST</span>
           <h4 class="mb-0 text-warning">{{ $money($summary['gst_total'] ?? 0) }}</h4>
+          <div class="small text-muted">Invoice tax including charges (IGST or CGST/SGST). Voucher {{ $money($summary['voucher_gst_total'] ?? 0) }} | Invoice {{ $money($summary['invoice_gst_total'] ?? 0) }}</div>
         </div>
       </div>
     </div>
@@ -167,11 +194,70 @@
         </div>
       </div>
     </div>
-    <div class="col-md-6 col-xl-2">
+    @if ($rolePrefix !== 'billing')
+      <div class="col-md-6 col-xl-2">
+        <div class="card h-100">
+          <div class="card-body">
+            <span class="text-muted d-block mb-1">Current Online</span>
+            <h4 class="mb-0">{{ $money($balances['current_online_balance'] ?? 0) }}</h4>
+          </div>
+        </div>
+      </div>
+    @endif
+
+    <div class="col-md-6 col-xl-4">
       <div class="card h-100">
         <div class="card-body">
-          <span class="text-muted d-block mb-1">Current Online</span>
-          <h4 class="mb-0">{{ $money($balances['current_online_balance'] ?? 0) }}</h4>
+          <span class="text-muted d-block mb-1">Received IGST / GST</span>
+          <h4 class="mb-0 text-success">{{ $money($summary['income_gst_total'] ?? 0) }}</h4>
+        </div>
+      </div>
+    </div>
+    <div class="col-md-6 col-xl-4">
+      <div class="card h-100">
+        <div class="card-body">
+          <span class="text-muted d-block mb-1">Paid GST</span>
+          <h4 class="mb-0 text-danger">{{ $money($summary['expense_gst_total'] ?? 0) }}</h4>
+        </div>
+      </div>
+    </div>
+    <div class="col-md-6 col-xl-4">
+      <div class="card h-100">
+        <div class="card-body">
+          <span class="text-muted d-block mb-1">Filing GST Amount</span>
+          <h4 class="mb-0 {{ ($summary['filing_gst_total'] ?? 0) >= 0 ? 'text-warning' : 'text-success' }}">{{ $money($summary['filing_gst_total'] ?? 0) }}</h4>
+          <div class="small text-muted">Income GST minus expense GST, includes vouchers and invoices</div>
+        </div>
+      </div>
+    </div>
+    <div class="col-md-6 col-xl-4">
+      <div class="card h-100">
+        <div class="card-body">
+          <span class="text-muted d-block mb-1">TDS Held / Deducted</span>
+          <h4 class="mb-0 text-warning">{{ $money($summary['tds_total'] ?? 0) }}</h4>
+          <div class="small text-muted">{{ number_format((int) ($summary['tds_count'] ?? 0)) }} TDS entries</div>
+        </div>
+      </div>
+    </div>
+    <div class="col-md-6 col-xl-4">
+      <div class="card h-100">
+        <div class="card-body">
+          <span class="text-muted d-block mb-1">Profit & Loss</span>
+          <h4 class="mb-0 {{ ($profitAndLoss['net_profit'] ?? 0) >= 0 ? 'text-success' : 'text-danger' }}">
+            {{ $money($profitAndLoss['net_profit'] ?? 0) }}
+          </h4>
+          <div class="small text-muted">{{ $profitAndLoss['result_label'] }} | Income {{ $money($profitAndLoss['total_income'] ?? 0) }} | Expense {{ $money($profitAndLoss['total_expense'] ?? 0) }}</div>
+        </div>
+      </div>
+    </div>
+    <div class="col-md-6 col-xl-4">
+      <div class="card h-100">
+        <div class="card-body">
+          <span class="text-muted d-block mb-1">Balance Sheet Check</span>
+          <h4 class="mb-0 {{ ($balanceSheet['is_balanced'] ?? false) ? 'text-success' : 'text-danger' }}">
+            {{ $money($balanceSheet['balance_sheet_check'] ?? 0) }}
+          </h4>
+          <div class="small text-muted">Balanced: {{ ($balanceSheet['is_balanced'] ?? false) ? 'Yes' : 'No' }} | As of {{ \Illuminate\Support\Carbon::parse($balanceSheet['as_of_date'])->format('d-m-Y') }}</div>
         </div>
       </div>
     </div>
@@ -214,10 +300,50 @@
       </div>
     </div>
 
+    <div class="col-xl-7">
+      <div class="card h-100">
+        <div class="card-header border-bottom">
+          <h5 class="card-title mb-0">Party / Vendor Wise Summary</h5>
+        </div>
+        <div class="table-responsive" style="max-height: 360px;">
+          <table class="table table-hover align-middle mb-0">
+            <thead>
+              <tr>
+                <th>Party / Vendor</th>
+                <th class="text-end">Income</th>
+                <th class="text-end">Expense</th>
+                <th class="text-end">GST</th>
+                <th class="text-end">TDS</th>
+                <th class="text-end">Net</th>
+              </tr>
+            </thead>
+            <tbody>
+              @forelse ($partyWise as $party)
+                <tr>
+                  <td>{{ $party->party_name }}</td>
+                  <td class="text-end text-success">{{ $money($party->income_total) }}</td>
+                  <td class="text-end text-danger">{{ $money($party->expense_total) }}</td>
+                  <td class="text-end text-warning">{{ $money($party->gst_total) }}</td>
+                  <td class="text-end">{{ $money($party->tds_total) }}</td>
+                  <td class="text-end {{ (float) $party->net_total >= 0 ? 'text-success' : 'text-danger' }}">
+                    {{ $money($party->net_total) }}
+                  </td>
+                </tr>
+              @empty
+                <tr>
+                  <td colspan="6" class="text-center text-muted">No party or vendor totals found.</td>
+                </tr>
+              @endforelse
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
     <div class="col-xl-3">
       <div class="card h-100">
         <div class="card-header border-bottom">
-          <h5 class="card-title mb-0">Current Payment Balances</h5>
+          <h5 class="card-title mb-0">{{ $rolePrefix === 'billing' ? 'Current Cash Balance' : 'Current Payment Balances' }}</h5>
         </div>
         <div class="table-responsive">
           <table class="table table-striped align-middle mb-0">
@@ -228,7 +354,7 @@
               </tr>
             </thead>
             <tbody>
-              @forelse (($balances['accounts'] ?? []) as $account)
+              @forelse (($rolePrefix === 'billing' ? collect($balances['accounts'] ?? [])->where('type', 'cash') : collect($balances['accounts'] ?? [])) as $account)
                 <tr>
                   <td>{{ $account['name'] }}</td>
                   <td class="text-end">{{ $money($account['current_balance']) }}</td>
@@ -245,10 +371,12 @@
         @if ($canManageVouchers && \Illuminate\Support\Facades\Route::has($rolePrefix . '.vouchers.opening-balances'))
           <div class="card-body border-top">
             <form method="POST"
-              action="{{ route($rolePrefix . '.vouchers.opening-balances', $rolePrefix === 'admin' ? [] : ['branch' => $filters['branch_id'] ?: ($activeBranchId ?: ($branches->first()->id ?? null))]) }}">
+              action="{{ route($rolePrefix . '.vouchers.opening-balances', $rolePrefix === 'admin' ? [] : ['branch' => $filters['branch_id'] ?: ($activeBranchId ?: ($branches->first()->id ?? null))]) }}"
+              class="confirm-accounting-submit" data-confirm-title="Update opening balances?"
+              data-confirm-text="The selected opening balances will be saved.">
               @csrf
               <div class="row g-2">
-                @foreach ($paymentAccounts as $account)
+                @foreach ($rolePrefix === 'billing' ? $paymentAccounts->where('ledger_type', 'cash') : $paymentAccounts as $account)
                   <div class="col-12">
                     <label class="form-label">{{ $account->name }}</label>
                     <input type="number" step="0.01" name="opening_balances[{{ $account->id }}]" class="form-control"
@@ -262,6 +390,222 @@
             </form>
           </div>
         @endif
+      </div>
+    </div>
+
+    <div class="col-xl-6">
+      <div class="card h-100">
+        <div class="card-header border-bottom">
+          <h5 class="card-title mb-0">Profit & Loss Statement</h5>
+        </div>
+        <div class="card-body">
+          <div class="row g-3">
+            <div class="col-md-6">
+              <h6 class="mb-2 text-success">Income Accounts</h6>
+              <div class="table-responsive">
+                <table class="table table-sm align-middle mb-0">
+                  <thead>
+                    <tr>
+                      <th>Account</th>
+                      <th class="text-end">Balance</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @forelse ($profitAndLoss['income_accounts'] as $account)
+                      <tr>
+                        <td>{{ $account->name }}</td>
+                        <td class="text-end">{{ $money($account->balance) }}</td>
+                      </tr>
+                    @empty
+                      <tr>
+                        <td colspan="2" class="text-center text-muted">No income balances found.</td>
+                      </tr>
+                    @endforelse
+                  </tbody>
+                </table>
+              </div>
+            </div>
+            <div class="col-md-6">
+              <h6 class="mb-2 text-danger">Expense Accounts</h6>
+              <div class="table-responsive">
+                <table class="table table-sm align-middle mb-0">
+                  <thead>
+                    <tr>
+                      <th>Account</th>
+                      <th class="text-end">Balance</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @forelse ($profitAndLoss['expense_accounts'] as $account)
+                      <tr>
+                        <td>{{ $account->name }}</td>
+                        <td class="text-end">{{ $money($account->balance) }}</td>
+                      </tr>
+                    @empty
+                      <tr>
+                        <td colspan="2" class="text-center text-muted">No expense balances found.</td>
+                      </tr>
+                    @endforelse
+                  </tbody>
+                </table>
+              </div>
+            </div>
+            <div class="col-12 border-top pt-3">
+              <div class="d-flex justify-content-between">
+                <span class="fw-semibold">Total Income</span>
+                <span class="text-success">{{ $money($profitAndLoss['total_income']) }}</span>
+              </div>
+              <div class="d-flex justify-content-between mt-1">
+                <span class="fw-semibold">Total Expense</span>
+                <span class="text-danger">{{ $money($profitAndLoss['total_expense']) }}</span>
+              </div>
+              <div class="d-flex justify-content-between mt-2">
+                <span class="fw-semibold">{{ $profitAndLoss['result_label'] }}</span>
+                <span class="{{ $profitAndLoss['net_profit'] >= 0 ? 'text-success' : 'text-danger' }}">{{ $money($profitAndLoss['net_profit']) }}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-xl-6">
+      <div class="card h-100">
+        <div class="card-header border-bottom">
+          <h5 class="card-title mb-0">Balance Sheet</h5>
+          <div class="small text-muted mt-1">GST liability is posted as IGST Output Payable, CGST Output Payable, or SGST Output Payable.</div>
+        </div>
+        <div class="card-body">
+          <div class="row g-3">
+            <div class="col-12">
+              <div class="small text-muted">As of {{ \Illuminate\Support\Carbon::parse($balanceSheet['as_of_date'])->format('d-m-Y') }}</div>
+            </div>
+            <div class="col-md-4">
+              <h6 class="mb-2 text-info">Assets</h6>
+              <div class="table-responsive">
+                <table class="table table-sm align-middle mb-0">
+                  <tbody>
+                    @forelse ($balanceSheet['asset_accounts'] as $account)
+                      <tr>
+                        <td>{{ $account->name }}</td>
+                        <td class="text-end">{{ $money($account->balance) }}</td>
+                      </tr>
+                    @empty
+                      <tr>
+                        <td colspan="2" class="text-center text-muted">No assets found.</td>
+                      </tr>
+                    @endforelse
+                  </tbody>
+                </table>
+              </div>
+            </div>
+            <div class="col-md-4">
+              <h6 class="mb-2 text-warning">Liabilities</h6>
+              <div class="table-responsive">
+                <table class="table table-sm align-middle mb-0">
+                  <tbody>
+                    @forelse ($balanceSheet['liability_accounts'] as $account)
+                      @php
+                        $isTaxOutput = str_contains((string) $account->name, 'Output Payable') && (float) $account->balance != 0.0;
+                      @endphp
+                      <tr @class(['table-warning' => $isTaxOutput])>
+                        <td>
+                          {{ $account->name }}
+                          @if ($isTaxOutput)
+                            <span class="badge bg-label-warning ms-1">GST</span>
+                          @endif
+                        </td>
+                        <td class="text-end {{ $isTaxOutput ? 'fw-semibold' : '' }}">{{ $money($account->balance) }}</td>
+                      </tr>
+                    @empty
+                      <tr>
+                        <td colspan="2" class="text-center text-muted">No liabilities found.</td>
+                      </tr>
+                    @endforelse
+                  </tbody>
+                </table>
+              </div>
+            </div>
+            <div class="col-md-4">
+              <h6 class="mb-2 text-primary">Equity</h6>
+              <div class="table-responsive">
+                <table class="table table-sm align-middle mb-0">
+                  <tbody>
+                    @forelse ($balanceSheet['equity_accounts'] as $account)
+                      <tr>
+                        <td>{{ $account->name }}</td>
+                        <td class="text-end">{{ $money($account->balance) }}</td>
+                      </tr>
+                    @empty
+                      <tr>
+                        <td colspan="2" class="text-center text-muted">No equity accounts found.</td>
+                      </tr>
+                    @endforelse
+                  </tbody>
+                </table>
+              </div>
+            </div>
+            <div class="col-12 border-top pt-3">
+              <div class="d-flex justify-content-between">
+                <span class="fw-semibold">Total Assets</span>
+                <span>{{ $money($balanceSheet['total_assets']) }}</span>
+              </div>
+              <div class="d-flex justify-content-between mt-1">
+                <span class="fw-semibold">Total Liabilities</span>
+                <span>{{ $money($balanceSheet['total_liabilities']) }}</span>
+              </div>
+              <div class="d-flex justify-content-between mt-1">
+                <span class="fw-semibold">Owner Equity</span>
+                <span>{{ $money($balanceSheet['owner_equity']) }}</span>
+              </div>
+              <div class="d-flex justify-content-between mt-2">
+                <span class="fw-semibold">Balance Sheet Check</span>
+                <span class="{{ $balanceSheet['is_balanced'] ? 'text-success' : 'text-danger' }}">{{ $money($balanceSheet['balance_sheet_check']) }}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-12">
+      <div class="card">
+        <div class="card-header border-bottom">
+          <h5 class="card-title mb-0">Chart of Accounts by Module</h5>
+        </div>
+        <div class="card-body">
+          <div class="row g-3">
+            @foreach (['asset' => 'Assets', 'liability' => 'Liabilities', 'income' => 'Income', 'expense' => 'Expenses', 'equity' => 'Equity'] as $type => $label)
+              <div class="col-lg-4 col-xl-3">
+                <h6 class="mb-2">{{ $label }}</h6>
+                <div class="table-responsive" style="max-height: 260px;">
+                  <table class="table table-sm align-middle mb-0">
+                    <thead>
+                      <tr>
+                        <th>Code</th>
+                        <th>Account</th>
+                        <th class="text-end">Balance</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      @forelse (($chartOfAccounts->get($type, collect())) as $account)
+                        <tr>
+                          <td>{{ $account->code }}</td>
+                          <td>{{ $account->name }}</td>
+                          <td class="text-end">{{ $money($account->balance) }}</td>
+                        </tr>
+                      @empty
+                        <tr>
+                          <td colspan="3" class="text-center text-muted">No accounts found.</td>
+                        </tr>
+                      @endforelse
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            @endforeach
+          </div>
+        </div>
       </div>
     </div>
 
@@ -371,15 +715,18 @@
                 <th>Reference No</th>
                 <th>Branch</th>
                 <th>Type</th>
+                <th>Category</th>
                 <th>Ledger</th>
                 <th>Payment Account</th>
-                <th>Party</th>
+                <th>Party / Vendor</th>
                 <th>Receiver GSTIN</th>
                 <th>Mode</th>
                 <th>Reference</th>
                 <th class="text-end">Taxable</th>
                 <th class="text-end">GST %</th>
                 <th class="text-end">GST</th>
+                <th class="text-end">TDS</th>
+                <th class="text-end">Net</th>
                 <th class="text-end">Total</th>
               </tr>
             </thead>
@@ -412,10 +759,11 @@
                   </td>
                   <td>{{ $row->branch_name }}</td>
                   <td>
-                    <span class="badge bg-{{ $row->type === 'income' ? 'success' : 'danger' }}">
+                    <span class="badge bg-{{ $badgeClass($row->type) }}">
                       {{ ucfirst($row->type) }}
                     </span>
                   </td>
+                  <td>{{ $row->category_label }}</td>
                   <td>{{ $row->ledger_name }}</td>
                   <td>{{ $row->payment_account_name }}</td>
                   <td>{{ $row->party_name }}</td>
@@ -425,11 +773,13 @@
                   <td class="text-end">{{ $money($row->effective_taxable_amount) }}</td>
                   <td class="text-end">{{ number_format((float) $row->effective_gst_percent, 2) }}</td>
                   <td class="text-end">{{ $money($row->effective_gst_amount) }}</td>
+                  <td class="text-end">{{ $money($row->effective_tds_amount ?? 0) }}</td>
+                  <td class="text-end">{{ $money(max(0, (float) $row->amount - (float) ($row->effective_tds_amount ?? 0))) }}</td>
                   <td class="text-end fw-semibold">{{ $money($row->amount) }}</td>
                 </tr>
               @empty
                 <tr>
-                  <td colspan="15" class="text-center text-muted">No accounting data found.</td>
+                  <td colspan="18" class="text-center text-muted">No accounting data found.</td>
                 </tr>
               @endforelse
             </tbody>
@@ -444,4 +794,42 @@
       </div>
     </div>
   </div>
+@endsection
+
+@section('page-script')
+  <script>
+    document.addEventListener('DOMContentLoaded', function() {
+      document.querySelectorAll('.confirm-accounting-submit').forEach(form => {
+        form.addEventListener('submit', function(event) {
+          if (typeof Swal === 'undefined') {
+            if (!window.confirm(form.dataset.confirmText || 'Confirm save?')) {
+              event.preventDefault();
+            }
+            return;
+          }
+
+          event.preventDefault();
+
+          Swal.fire({
+            title: form.dataset.confirmTitle || 'Confirm save',
+            text: form.dataset.confirmText || 'The accounting changes will be saved.',
+            icon: 'question',
+            showCancelButton: true,
+            confirmButtonText: 'Yes, continue',
+            cancelButtonText: 'Cancel',
+            reverseButtons: true,
+            customClass: {
+              confirmButton: 'btn btn-primary me-2',
+              cancelButton: 'btn btn-label-secondary'
+            },
+            buttonsStyling: false
+          }).then(result => {
+            if (result.isConfirmed) {
+              HTMLFormElement.prototype.submit.call(form);
+            }
+          });
+        });
+      });
+    });
+  </script>
 @endsection

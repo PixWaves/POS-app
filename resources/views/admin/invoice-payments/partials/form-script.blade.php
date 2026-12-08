@@ -1,7 +1,8 @@
 <script>
   document.addEventListener('DOMContentLoaded', function() {
-    const dealerSelect = document.getElementById('dealer_id');
+    const dealerInput = document.getElementById('dealer_id');
     const invoiceSelect = document.getElementById('invoice_id');
+    const partyDisplay = document.getElementById('payment_party_display');
     const pendingDisplay = document.getElementById('pending_amount_display');
     const amountInput = document.getElementById('amount');
     const branchInput = document.querySelector('[name="branch_id"]');
@@ -15,6 +16,15 @@
       const option = invoiceSelect?.selectedOptions?.[0];
       const pending = Number(option?.dataset?.pending || 0);
 
+      if (partyDisplay) {
+        const customer = option?.dataset?.customer || '';
+        const partyType = option?.dataset?.partyType || '';
+        partyDisplay.value = customer
+          ? `${customer} (${partyType.charAt(0).toUpperCase()}${partyType.slice(1)})`
+          : '';
+      }
+      if (dealerInput) dealerInput.value = option?.dataset?.dealerId || '';
+
       if (pendingDisplay) {
         pendingDisplay.value = money(pending);
       }
@@ -24,20 +34,16 @@
       }
     }
 
-    async function loadDealerInvoices(dealerId) {
-      if (!dealerId || !invoiceSelect) {
-        invoiceSelect.innerHTML = '<option value="">Select Invoice</option>';
-        syncPending();
-        return;
-      }
-
+    async function loadPendingInvoices() {
+      if (!invoiceSelect) return;
       const branchId = branchInput?.value || '';
-      const params = new URLSearchParams({
-        dealer_id: dealerId,
-      });
+      const params = new URLSearchParams();
 
       if (branchId) {
         params.set('branch_id', branchId);
+      }
+      if (invoiceSelect.value) {
+        params.set('include_invoice_id', invoiceSelect.value);
       }
 
       const response = await fetch(`{{ route($rolePrefix . '.invoice-payments.dealer-invoices', $routeParams) }}?${params.toString()}`, {
@@ -48,30 +54,74 @@
       });
 
       const data = await response.json();
-      let html = '<option value="">Select Invoice</option>';
+      invoiceSelect.replaceChildren(new Option('Select Invoice', ''));
 
       (Array.isArray(data) ? data : []).forEach(invoice => {
-        const selected = String(invoice.id) === String(@json($selectedInvoiceId ?? old('invoice_id'))) ? 'selected' : '';
-        html += `<option value="${invoice.id}" data-pending="${invoice.pending_amount}" ${selected}>
-          ${invoice.document_no} | Pending: ${money(invoice.pending_amount)}
-        </option>`;
+        const option = new Option(
+          `${invoice.document_no} | ${invoice.customer_name || 'Customer'} | Pending: ${money(invoice.pending_amount)}`,
+          String(invoice.id),
+          false,
+          String(invoice.id) === String(@json($selectedInvoiceId ?? old('invoice_id')))
+        );
+        option.dataset.pending = invoice.pending_amount;
+        option.dataset.customer = invoice.customer_name || '';
+        option.dataset.partyType = invoice.party_type || 'customer';
+        option.dataset.dealerId = invoice.dealer_id || '';
+        invoiceSelect.appendChild(option);
       });
 
-      invoiceSelect.innerHTML = html;
       syncPending();
     }
 
-    dealerSelect?.addEventListener('change', function() {
-      loadDealerInvoices(this.value);
-    });
-
     branchInput?.addEventListener('change', function() {
-      if (dealerSelect?.value) {
-        loadDealerInvoices(dealerSelect.value);
-      }
+      loadPendingInvoices();
     });
 
     invoiceSelect?.addEventListener('change', syncPending);
     syncPending();
+
+    const paymentEntryForm = document.getElementById('payment-entry-form');
+    let isSubmitting = false;
+
+    paymentEntryForm?.addEventListener('submit', function(event) {
+      if (isSubmitting) {
+        event.preventDefault();
+        return;
+      }
+
+      if (typeof Swal === 'undefined') {
+        if (!window.confirm('Confirm payment entry save?')) {
+          event.preventDefault();
+          return;
+        }
+
+        isSubmitting = true;
+        return;
+      }
+
+      event.preventDefault();
+
+      Swal.fire({
+        title: 'Confirm payment entry',
+        text: 'The invoice collection entry will be saved.',
+        icon: 'question',
+        showCancelButton: true,
+        confirmButtonText: 'Yes, save entry',
+        cancelButtonText: 'Cancel',
+        reverseButtons: true,
+        customClass: {
+          confirmButton: 'btn btn-primary me-2',
+          cancelButton: 'btn btn-label-secondary'
+        },
+        buttonsStyling: false
+      }).then(result => {
+        if (!result.isConfirmed) {
+          return;
+        }
+
+        isSubmitting = true;
+        HTMLFormElement.prototype.submit.call(paymentEntryForm);
+      });
+    });
   });
 </script>

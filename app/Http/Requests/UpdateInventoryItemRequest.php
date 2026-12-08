@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
 class UpdateInventoryItemRequest extends FormRequest
@@ -15,7 +16,35 @@ class UpdateInventoryItemRequest extends FormRequest
     public function rules(): array
     {
         $businessId = auth()->user()->business_id;
-        $itemId = $this->route('item')?->id ?? $this->route('item');
+        $item = $this->route('item');
+        $itemId = is_object($item) ? $item->id : $item;
+        $currentModel = is_object($item)
+            ? Str::upper(trim((string) $item->model_no))
+            : null;
+        $currentBranchId = is_object($item) ? (int) ($item->branch_id ?? 0) : 0;
+        $submittedModel = Str::upper(trim((string) $this->input('model_no')));
+        $submittedBranchId = (int) (
+            $this->input('branch_id')
+            ?? data_get($this->input('branch_stocks'), '0.branch_id')
+            ?? $currentBranchId
+        );
+        $modelNumberRules = ['required', 'string', 'max:150'];
+
+        if (
+            $currentModel === null
+            || $currentModel !== $submittedModel
+            || $currentBranchId !== $submittedBranchId
+        ) {
+            $modelNumberRules[] = Rule::unique('products', 'model_no')
+                ->ignore($itemId)
+                ->where(function ($query) use ($businessId, $submittedBranchId) {
+                    $query->where('business_id', $businessId);
+
+                    if ($submittedBranchId > 0) {
+                        $query->where('branch_id', $submittedBranchId);
+                    }
+                });
+        }
 
         return [
             'name' => ['required', 'string', 'max:255'],
@@ -26,11 +55,9 @@ class UpdateInventoryItemRequest extends FormRequest
             'manufacturer_id' => ['nullable', 'integer'],
             'unit_id' => ['nullable', 'integer'],
             'item_code' => ['nullable', 'string', 'max:100'],
-            'sku' => ['nullable', 'string', 'max:100'],
-            'model_no' => ['required', 'string', 'max:150', Rule::unique('products', 'model_no')->ignore($itemId)->where(fn ($q) => $q->where('business_id', $businessId))],
+            'model_no' => $modelNumberRules,
             'serial_no' => ['nullable', 'string', 'max:150'],
             'part_no' => ['nullable', 'string', 'max:150'],
-            'barcode' => ['nullable', 'string', 'max:150'],
             'identifier_type' => ['nullable', 'string', 'max:100'],
             'identifier_value' => ['nullable', 'string', 'max:150'],
             'hsn_sac_code' => ['nullable', 'string', 'max:100'],
@@ -41,6 +68,16 @@ class UpdateInventoryItemRequest extends FormRequest
             'igst_percent' => ['nullable', 'numeric', 'min:0', 'max:100'],
             'sales_price' => ['nullable', 'numeric', 'min:0'],
             'mrp' => ['nullable', 'numeric', 'min:0'],
+            'listing_price' => ['nullable', 'numeric', 'min:0'],
+            'dealer_price' => ['nullable', 'numeric', 'min:0'],
+            'reseller_price' => ['nullable', 'numeric', 'min:0'],
+            'price_15' => ['nullable', 'numeric', 'min:0'],
+            'price_20' => ['nullable', 'numeric', 'min:0'],
+            'price_25' => ['nullable', 'numeric', 'min:0'],
+            'price_30' => ['nullable', 'numeric', 'min:0'],
+            'price_40' => ['nullable', 'numeric', 'min:0'],
+            'price_50' => ['nullable', 'numeric', 'min:0'],
+            'price_55' => ['nullable', 'numeric', 'min:0'],
             'sales_account_id' => ['nullable', 'integer'],
             'sales_description' => ['nullable', 'string'],
             'purchase_price' => ['nullable', 'numeric', 'min:0'],
@@ -79,6 +116,13 @@ class UpdateInventoryItemRequest extends FormRequest
             'branch_stocks.*.closing_value' => ['nullable', 'numeric', 'min:0'],
             'branch_stocks.*.display_qty' => ['nullable', 'numeric', 'min:0'],
             'branch_stocks.*.spares_qty' => ['nullable', 'numeric', 'min:0'],
+        ];
+    }
+
+    public function messages(): array
+    {
+        return [
+            'model_no.unique' => 'A product with this Model Number already exists in the selected branch.',
         ];
     }
 }

@@ -19,7 +19,12 @@
 
   $branchParam = request()->route('branch') ? ['branch' => request()->route('branch')] : [];
   $canManageInventory = in_array($rolePrefix, ['admin', 'store-manager'], true);
+  $canViewPurchaseAmount = $rolePrefix !== 'billing';
   $canViewCategoryModule = in_array($rolePrefix, ['admin', 'directors', 'accounts', 'auditor', 'store-manager', 'billing', 'sales'], true);
+  $exportParams = array_merge(
+      $branchParam,
+      request()->only(['search', 'branch_id', 'stock_status', 'category_id']),
+  );
 @endphp
 
 @section('title', 'Inventory')
@@ -59,10 +64,17 @@
             </a>
           @endif
 
+          @if (\Illuminate\Support\Facades\Route::has($rolePrefix . '.inventory.items.export-excel'))
+            <a href="{{ route($rolePrefix . '.inventory.items.export-excel', $exportParams) }}"
+              class="btn btn-label-secondary rounded-pill">
+              <i class="icon-base ti tabler-download me-1"></i> Excel
+            </a>
+          @endif
+
           @if ($canManageInventory)
-            <a href="{{ route($rolePrefix . '.inventory.import.create', $branchParam) }}"
+            <a href="{{ route($rolePrefix . '.inventory.import.create', array_merge($branchParam, ['invoice_group' => 'professional'])) }}"
               class="btn btn-label-success rounded-pill">
-              <i class="icon-base ti tabler-upload me-1"></i> Import
+              <i class="icon-base ti tabler-upload me-1"></i> Import Professional Excel
             </a>
 
             <a href="{{ route($rolePrefix . '.inventory.items.create', $branchParam) }}"
@@ -93,14 +105,16 @@
       </div>
     </div>
 
-    <div class="col-md-3">
-      <div class="card border-0 shadow-sm rounded-3xl h-100">
-        <div class="card-body p-4">
-          <span class="text-muted d-block mb-1 fs-6">Stock Value</span>
-          <h3 class="mb-0 fw-semibold">{{ number_format((float) ($summary['total_value'] ?? 0), 2) }}</h3>
+    @if ($canViewPurchaseAmount)
+      <div class="col-md-3">
+        <div class="card border-0 shadow-sm rounded-3xl h-100">
+          <div class="card-body p-4">
+            <span class="text-muted d-block mb-1 fs-6">Stock Value</span>
+            <h3 class="mb-0 fw-semibold">{{ number_format((float) ($summary['total_value'] ?? 0), 2) }}</h3>
+          </div>
         </div>
       </div>
-    </div>
+    @endif
 
     <div class="col-md-3">
       <div class="card border-0 shadow-sm rounded-3xl h-100">
@@ -118,7 +132,7 @@
             <div class="col-md-4">
               <label class="form-label fw-medium">Search</label>
               <input type="text" name="search" class="form-control rounded-pill" value="{{ request('search') }}"
-                placeholder="Name / SKU / Model / Item Code / HSN">
+                placeholder="Name / Model / Item Code / HSN">
             </div>
 
             @if (in_array($rolePrefix, ['admin', 'directors', 'accounts'], true))
@@ -176,12 +190,18 @@
                 <th>Category</th>
                 <th>Branch</th>
                 <th>Model</th>
-                <th>Purchase</th>
-                <th>Selling</th>
+                @if ($canViewPurchaseAmount)
+                  <th>Purchase</th>
+                @endif
+                <th>Listing / Selling</th>
                 <th>MRP</th>
+                <th>Dealer</th>
+                <th>Reseller</th>
                 <th>Received</th>
                 <th>Current</th>
-                <th>Stock Value</th>
+                @if ($canViewPurchaseAmount)
+                  <th>Stock Value</th>
+                @endif
                 <th>Status</th>
                 <th class="text-end pe-4">Action</th>
               </tr>
@@ -191,17 +211,25 @@
                 <tr>
                   <td class="ps-4">
                     <div class="fw-semibold">{{ $item->name }}</div>
-                    <small class="text-muted">{{ $item->sku ?: '-' }}</small>
+                    <small class="text-muted">{{ $item->item_code ?: 'Auto code pending' }}</small>
                   </td>
                   <td>{{ optional($item->category)->name ?: '-' }}</td>
                   <td>{{ optional($item->branch)->name ?: '-' }}</td>
                   <td>{{ $item->model_no ?: '-' }}</td>
-                  <td>{{ number_format((float) $item->purchase_price, 2) }}</td>
-                  <td>{{ number_format((float) $item->sales_price, 2) }}</td>
-                  <td>{{ number_format((float) ($item->mrp ?? 0), 2) }}</td>
+                  @if ($canViewPurchaseAmount)
+                    <td>
+                      {{ !$item->category || $item->category->isPriceEnabled('purchase_price') ? number_format((float) $item->purchase_price, 2) : '-' }}
+                    </td>
+                  @endif
+                  <td>{{ number_format((float) ($item->listing_price ?? $item->sales_price), 2) }}</td>
+                  <td>{{ !$item->category || $item->category->isPriceEnabled('mrp') ? number_format((float) ($item->mrp ?? 0), 2) : '-' }}</td>
+                  <td>{{ !$item->category || $item->category->isPriceEnabled('dealer_price') ? number_format((float) ($item->dealer_price ?? 0), 2) : '-' }}</td>
+                  <td>{{ !$item->category || $item->category->isPriceEnabled('reseller_price') ? number_format((float) ($item->reseller_price ?? 0), 2) : '-' }}</td>
                   <td>{{ number_format((float) $item->opening_stock, 0) }}</td>
                   <td class="fw-semibold">{{ number_format((float) $item->current_stock, 0) }}</td>
-                  <td>{{ number_format((float) $item->current_stock * (float) $item->purchase_price, 2) }}</td>
+                  @if ($canViewPurchaseAmount)
+                    <td>{{ number_format((float) $item->current_stock * (float) $item->purchase_price, 2) }}</td>
+                  @endif
                   <td>
                     @if ($item->status)
                       <span class="badge bg-label-success rounded-pill">Active</span>
@@ -221,13 +249,22 @@
                           class="btn btn-sm btn-primary rounded-pill">
                           Edit
                         </a>
+                        <form method="POST"
+                          action="{{ route($rolePrefix . '.inventory.items.destroy', array_merge($branchParam, ['item' => $item->id])) }}"
+                          onsubmit="return confirm('Delete this product?');">
+                          @csrf
+                          @method('DELETE')
+                          <button type="submit" class="btn btn-sm btn-label-danger rounded-pill">
+                            Delete
+                          </button>
+                        </form>
                       @endif
                     </div>
                   </td>
                 </tr>
               @empty
                 <tr>
-                  <td colspan="12" class="text-center py-5 text-muted">No inventory items found.</td>
+                  <td colspan="14" class="text-center py-5 text-muted">No inventory items found.</td>
                 </tr>
               @endforelse
             </tbody>

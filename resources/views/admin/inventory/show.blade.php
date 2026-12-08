@@ -54,6 +54,33 @@
       </div>
 
       <div class="card-body">
+        <div class="row g-4 align-items-start mb-4">
+          <div class="col-lg-4">
+            <div class="rounded-4 border bg-light overflow-hidden d-flex align-items-center justify-content-center" style="min-height: 280px;">
+              @if ($item->image)
+                <img src="{{ asset('storage/'.$item->image) }}" alt="{{ $item->name }}"
+                  class="img-fluid w-100" style="max-height: 360px; object-fit: contain;">
+              @else
+                <div class="text-center text-muted p-5">
+                  <i class="icon-base ti tabler-photo-off fs-1 mb-2"></i>
+                  <div>No product photo uploaded</div>
+                </div>
+              @endif
+            </div>
+          </div>
+          <div class="col-lg-8">
+            <div class="p-4 rounded-4 bg-label-primary h-100">
+              <div class="d-flex flex-wrap gap-2 mb-3">
+                <span class="badge bg-primary">{{ ucfirst($item->invoice_group ?? 'professional') }}</span>
+                @if ($item->is_serialized)<span class="badge bg-label-warning">Serial number required</span>@endif
+              </div>
+              <div class="text-muted small">Item Code</div>
+              <div class="fs-4 fw-bold mb-3">{{ $item->item_code ?: '-' }}</div>
+              <div class="text-muted small">Description</div>
+              <div>{{ $item->description ?: 'No description added.' }}</div>
+            </div>
+          </div>
+        </div>
         <div class="row g-4 mb-4">
           <div class="col-md-3">
             <div class="border rounded-3 p-3">
@@ -69,26 +96,59 @@
             </div>
           </div>
 
-          <div class="col-md-3">
-            <div class="border rounded-3 p-3">
-              <small class="text-muted d-block mb-1">Purchase Price</small>
-              <div class="fw-semibold">{{ number_format((float)$item->purchase_price, 2) }}</div>
+          @if ($rolePrefix !== 'billing')
+            <div class="col-md-3">
+              <div class="border rounded-3 p-3">
+                <small class="text-muted d-block mb-1">Purchase Price</small>
+                <div class="fw-semibold">{{ number_format((float)$item->purchase_price, 2) }}</div>
+              </div>
             </div>
-          </div>
 
-          <div class="col-md-3">
-            <div class="border rounded-3 p-3">
-              <small class="text-muted d-block mb-1">Selling Price</small>
-              <div class="fw-semibold">{{ number_format((float)$item->sales_price, 2) }}</div>
-            </div>
-          </div>
+            @foreach ([15, 20, 25] as $markup)
+              <div class="col-md-3">
+                <div class="border rounded-3 p-3">
+                  <small class="text-muted d-block mb-1">Purchase +{{ $markup }}%</small>
+                  <div class="fw-semibold">{{ number_format((float) $item->{'price_'.$markup}, 2) }}</div>
+                </div>
+              </div>
+            @endforeach
+            @foreach ([50, 55] as $percent)
+              <div class="col-md-3">
+                <div class="border rounded-3 p-3">
+                  <small class="text-muted d-block mb-1">{{ $percent }}% Rate</small>
+                  <div class="fw-semibold">{{ number_format((float) $item->{'price_'.$percent}, 2) }}</div>
+                </div>
+              </div>
+            @endforeach
+          @endif
 
-          <div class="col-md-3">
-            <div class="border rounded-3 p-3">
-              <small class="text-muted d-block mb-1">MRP</small>
-              <div class="fw-semibold">{{ number_format((float)($item->mrp ?? 0), 2) }}</div>
+            <div class="col-md-3">
+              <div class="border rounded-3 p-3">
+                <small class="text-muted d-block mb-1">Listing Price</small>
+                <div class="fw-semibold">{{ number_format((float)($item->listing_price ?? $item->sales_price), 2) }}</div>
+              </div>
             </div>
-          </div>
+
+            <div class="col-md-3">
+              <div class="border rounded-3 p-3">
+                <small class="text-muted d-block mb-1">MRP</small>
+                <div class="fw-semibold">{{ number_format((float)($item->mrp ?? 0), 2) }}</div>
+              </div>
+            </div>
+
+            <div class="col-md-3">
+              <div class="border rounded-3 p-3">
+                <small class="text-muted d-block mb-1">Dealer Price</small>
+                <div class="fw-semibold">{{ number_format((float)($item->dealer_price ?? 0), 2) }}</div>
+              </div>
+            </div>
+
+            <div class="col-md-3">
+              <div class="border rounded-3 p-3">
+                <small class="text-muted d-block mb-1">Reseller Price</small>
+                <div class="fw-semibold">{{ number_format((float)($item->reseller_price ?? 0), 2) }}</div>
+              </div>
+            </div>
 
           <div class="col-md-3">
             <div class="border rounded-3 p-3">

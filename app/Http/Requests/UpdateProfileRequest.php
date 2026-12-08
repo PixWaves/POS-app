@@ -29,7 +29,6 @@ class UpdateProfileRequest extends FormRequest
                 Rule::unique('users', 'email')->ignore(auth()->id()),
             ],
             'phone' => ['nullable', 'string', 'max:30'],
-            'designation' => ['nullable', 'string', 'max:255'],
             'address' => ['nullable', 'string'],
             'city' => ['nullable', 'string', 'max:255'],
             'state' => ['nullable', 'string', 'max:255'],

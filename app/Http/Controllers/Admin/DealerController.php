@@ -26,20 +26,23 @@ class DealerController extends Controller
 
     public function index(Request $request): View
     {
+        $partyType = $this->partyType($request);
+
         $query = Dealer::query()
             ->with(['branch'])
             ->withSum('invoices as total_purchase_amount', 'grand_total')
             ->withSum('invoices as total_paid_amount', 'paid_amount')
             ->withSum('invoices as total_pending_amount', 'pending_amount')
-            ->where('business_id', $this->businessId());
+            ->where('business_id', $this->businessId())
+            ->where('party_type', $partyType);
 
         $activeBranchId = $this->activeBranchId($request);
-        if ($this->branchRestrictedRole() && $activeBranchId) {
+        if ($partyType === 'vendor' && $this->branchRestrictedRole() && $activeBranchId) {
             $query->where(function ($nested) use ($activeBranchId) {
                 $nested->where('branch_id', $activeBranchId)
                     ->orWhereNull('branch_id');
             });
-        } elseif ($request->filled('branch_id')) {
+        } elseif ($partyType === 'vendor' && $request->filled('branch_id')) {
             $query->where('branch_id', (int) $request->branch_id);
         }
 
@@ -68,6 +71,7 @@ class DealerController extends Controller
 
         $states = Dealer::query()
             ->where('business_id', $this->businessId())
+            ->where('party_type', $partyType)
             ->whereNotNull('state')
             ->where('state', '!=', '')
             ->distinct()
@@ -83,6 +87,9 @@ class DealerController extends Controller
             'routeParams' => $this->routeParams($request),
             'isBranchRestricted' => $this->branchRestrictedRole(),
             'canManageDealers' => $this->canManageDealers(),
+            'partyType' => $partyType,
+            'partyLabel' => $this->partyLabel($partyType),
+            'resourceName' => $this->resourceName($partyType),
         ]);
     }
 
@@ -92,15 +99,21 @@ class DealerController extends Controller
 
         return view('admin.dealers.create', [
             'dealer' => new Dealer([
+                'party_type' => $this->partyType($request),
                 'status' => true,
                 'country' => 'India',
                 'payment_terms_days' => 0,
                 'opening_balance' => 0,
                 'credit_limit' => 0,
+                'tds_enabled' => false,
+                'default_tds_percent' => 0,
             ]),
             'branches' => $this->visibleBranches($request),
             'rolePrefix' => $this->rolePrefix(),
             'routeParams' => $this->routeParams($request),
+            'partyType' => $this->partyType($request),
+            'partyLabel' => $this->partyLabel($this->partyType($request)),
+            'resourceName' => $this->resourceName($this->partyType($request)),
         ]);
     }
 
@@ -108,13 +121,17 @@ class DealerController extends Controller
     {
         abort_unless($this->canManageDealers(), 403);
 
+        $partyType = $this->partyType($request);
+        $request->merge(['party_type' => $partyType]);
         $validated = $this->validateDealer($request);
-        $branchId = $this->resolvedBranchId($request, $validated['branch_id'] ?? null);
-        if ($request->filled('branch_id') && !$branchId) {
+        $branchId = in_array($partyType, ['dealer', 'reseller'], true)
+            ? null
+            : $this->resolvedBranchId($request, $validated['branch_id'] ?? null);
+        if ($partyType === 'vendor' && $request->filled('branch_id') && ! $branchId) {
             return back()->withInput()->with('error', 'Selected branch is invalid.');
         }
 
-        DB::transaction(function () use ($request, $validated, $branchId) {
+        DB::transaction(function () use ($request, $validated, $branchId, $partyType) {
             $applicationPath = $request->hasFile('application_file')
                 ? $request->file('application_file')->store('dealer-applications', 'public')
                 : null;
@@ -123,22 +140,38 @@ class DealerController extends Controller
                 'business_id' => $this->businessId(),
                 'branch_id' => $branchId,
                 'dealer_code' => $this->generateDealerCode($branchId, (string) $validated['business_name']),
+                'party_type' => $validated['party_type'] ?? $partyType,
                 'business_name' => Str::upper((string) $validated['business_name']),
+                'type_of_business' => $validated['type_of_business'] ?? null,
+                'year_established' => $validated['year_established'] ?? null,
                 'contact_person' => $validated['contact_person'] ?? null,
+                'designation' => $validated['designation'] ?? null,
                 'phone' => $validated['phone'] ?? null,
                 'alternate_phone' => $validated['alternate_phone'] ?? null,
                 'email' => $validated['email'] ?? null,
-                'gstin' => !empty($validated['gstin']) ? Str::upper((string) $validated['gstin']) : null,
-                'pan_no' => !empty($validated['pan_no']) ? Str::upper((string) $validated['pan_no']) : null,
+                'gstin' => ! empty($validated['gstin']) ? Str::upper((string) $validated['gstin']) : null,
+                'pan_no' => ! empty($validated['pan_no']) ? Str::upper((string) $validated['pan_no']) : null,
                 'city' => $validated['city'] ?? null,
                 'state' => $validated['state'] ?? null,
+                'pin_code' => $validated['pin_code'] ?? null,
                 'country' => $validated['country'] ?? null,
                 'billing_address' => $validated['billing_address'] ?? null,
                 'shipping_address' => $validated['shipping_address'] ?? null,
+                'current_business_activity' => $validated['current_business_activity'] ?? null,
+                'existing_brands' => $validated['existing_brands'] ?? null,
+                'monthly_turnover' => $validated['monthly_turnover'] ?? null,
+                'experience_years' => $validated['experience_years'] ?? null,
                 'opening_balance' => round((float) ($validated['opening_balance'] ?? 0), 2),
                 'credit_limit' => round((float) ($validated['credit_limit'] ?? 0), 2),
                 'payment_terms_days' => (int) ($validated['payment_terms_days'] ?? 0),
+                'bank_name' => $validated['bank_name'] ?? null,
+                'bank_account_number' => $validated['bank_account_number'] ?? null,
+                'bank_ifsc' => ! empty($validated['bank_ifsc']) ? Str::upper((string) $validated['bank_ifsc']) : null,
+                'credit_requirement' => $validated['credit_requirement'] ?? null,
                 'application_path' => $applicationPath,
+                'document_checklist' => $request->input('document_checklist', []),
+                'tds_enabled' => $request->boolean('tds_enabled'),
+                'default_tds_percent' => round((float) ($validated['default_tds_percent'] ?? 0), 2),
                 'notes' => $validated['notes'] ?? null,
                 'status' => $request->boolean('status', true),
                 'created_by' => auth()->id(),
@@ -146,14 +179,15 @@ class DealerController extends Controller
         });
 
         return redirect()
-            ->route($this->rolePrefix() . '.dealers.index', $this->routeParams($request, $branchId))
-            ->with('success', 'Dealer created successfully.');
+            ->route($this->rolePrefix().'.'.$this->resourceName($partyType).'.index', $this->routeParams($request, $branchId))
+            ->with('success', $this->partyLabel($partyType).' created successfully.');
     }
 
     public function show(Request $request, mixed $branchOrDealer, ?Dealer $dealer = null): View
     {
         $dealer = $this->resolveDealerFromRoute($branchOrDealer, $dealer);
         $this->authorizeDealer($dealer, $request);
+        $partyType = $this->partyType($request, $dealer);
 
         $dealer->load(['branch', 'creator']);
         $salesSummary = Invoice::query()
@@ -219,6 +253,9 @@ class DealerController extends Controller
             'rolePrefix' => $this->rolePrefix(),
             'routeParams' => $this->routeParams($request, $dealer->branch_id),
             'canManageDealers' => $this->canManageDealers(),
+            'partyType' => $partyType,
+            'partyLabel' => $this->partyLabel($partyType),
+            'resourceName' => $this->resourceName($partyType),
         ]);
     }
 
@@ -227,12 +264,16 @@ class DealerController extends Controller
         $dealer = $this->resolveDealerFromRoute($branchOrDealer, $dealer);
         abort_unless($this->canManageDealers(), 403);
         $this->authorizeDealer($dealer, $request);
+        $partyType = $this->partyType($request, $dealer);
 
         return view('admin.dealers.edit', [
             'dealer' => $dealer,
             'branches' => $this->visibleBranches($request),
             'rolePrefix' => $this->rolePrefix(),
             'routeParams' => $this->routeParams($request, $dealer->branch_id),
+            'partyType' => $partyType,
+            'partyLabel' => $this->partyLabel($partyType),
+            'resourceName' => $this->resourceName($partyType),
         ]);
     }
 
@@ -242,9 +283,13 @@ class DealerController extends Controller
         abort_unless($this->canManageDealers(), 403);
         $this->authorizeDealer($dealer, $request);
 
+        $partyType = $this->partyType($request, $dealer);
+        $request->merge(['party_type' => $partyType]);
         $validated = $this->validateDealer($request, $dealer->id);
-        $branchId = $this->resolvedBranchId($request, $validated['branch_id'] ?? $dealer->branch_id);
-        if ($request->filled('branch_id') && !$branchId) {
+        $branchId = in_array($partyType, ['dealer', 'reseller'], true)
+            ? null
+            : $this->resolvedBranchId($request, $validated['branch_id'] ?? $dealer->branch_id);
+        if ($partyType === 'vendor' && $request->filled('branch_id') && ! $branchId) {
             return back()->withInput()->with('error', 'Selected branch is invalid.');
         }
 
@@ -265,22 +310,38 @@ class DealerController extends Controller
 
             $dealer->update([
                 'branch_id' => $branchId,
+                'party_type' => $validated['party_type'] ?? $partyType,
                 'business_name' => Str::upper((string) $validated['business_name']),
+                'type_of_business' => $validated['type_of_business'] ?? null,
+                'year_established' => $validated['year_established'] ?? null,
                 'contact_person' => $validated['contact_person'] ?? null,
+                'designation' => $validated['designation'] ?? null,
                 'phone' => $validated['phone'] ?? null,
                 'alternate_phone' => $validated['alternate_phone'] ?? null,
                 'email' => $validated['email'] ?? null,
-                'gstin' => !empty($validated['gstin']) ? Str::upper((string) $validated['gstin']) : null,
-                'pan_no' => !empty($validated['pan_no']) ? Str::upper((string) $validated['pan_no']) : null,
+                'gstin' => ! empty($validated['gstin']) ? Str::upper((string) $validated['gstin']) : null,
+                'pan_no' => ! empty($validated['pan_no']) ? Str::upper((string) $validated['pan_no']) : null,
                 'city' => $validated['city'] ?? null,
                 'state' => $validated['state'] ?? null,
+                'pin_code' => $validated['pin_code'] ?? null,
                 'country' => $validated['country'] ?? null,
                 'billing_address' => $validated['billing_address'] ?? null,
                 'shipping_address' => $validated['shipping_address'] ?? null,
+                'current_business_activity' => $validated['current_business_activity'] ?? null,
+                'existing_brands' => $validated['existing_brands'] ?? null,
+                'monthly_turnover' => $validated['monthly_turnover'] ?? null,
+                'experience_years' => $validated['experience_years'] ?? null,
                 'opening_balance' => round((float) ($validated['opening_balance'] ?? 0), 2),
                 'credit_limit' => round((float) ($validated['credit_limit'] ?? 0), 2),
                 'payment_terms_days' => (int) ($validated['payment_terms_days'] ?? 0),
+                'bank_name' => $validated['bank_name'] ?? null,
+                'bank_account_number' => $validated['bank_account_number'] ?? null,
+                'bank_ifsc' => ! empty($validated['bank_ifsc']) ? Str::upper((string) $validated['bank_ifsc']) : null,
+                'credit_requirement' => $validated['credit_requirement'] ?? null,
                 'application_path' => $applicationPath,
+                'document_checklist' => $request->input('document_checklist', []),
+                'tds_enabled' => $request->boolean('tds_enabled'),
+                'default_tds_percent' => round((float) ($validated['default_tds_percent'] ?? 0), 2),
                 'notes' => $validated['notes'] ?? null,
                 'status' => $request->boolean('status', true),
             ]);
@@ -288,10 +349,10 @@ class DealerController extends Controller
 
         return redirect()
             ->route(
-                $this->rolePrefix() . '.dealers.show',
+                $this->rolePrefix().'.'.$this->resourceName($partyType).'.show',
                 $this->routeParams($request, $branchId) + ['dealer' => $dealer->id]
             )
-            ->with('success', 'Dealer updated successfully.');
+            ->with('success', $this->partyLabel($partyType).' updated successfully.');
     }
 
     public function destroy(Request $request, mixed $branchOrDealer, ?Dealer $dealer = null): RedirectResponse
@@ -305,19 +366,35 @@ class DealerController extends Controller
         }
 
         $branchId = $dealer->branch_id;
+        $partyType = $this->partyType($request, $dealer);
         $dealer->delete();
 
         return redirect()
-            ->route($this->rolePrefix() . '.dealers.index', $this->routeParams($request, $branchId))
-            ->with('success', 'Dealer deleted successfully.');
+            ->route($this->rolePrefix().'.'.$this->resourceName($partyType).'.index', $this->routeParams($request, $branchId))
+            ->with('success', $this->partyLabel($partyType).' deleted successfully.');
+    }
+
+    public function toggleStatus(Request $request, mixed $branchOrDealer, ?Dealer $dealer = null): RedirectResponse
+    {
+        $dealer = $this->resolveDealerFromRoute($branchOrDealer, $dealer);
+        abort_unless($this->canManageDealers(), 403);
+        $this->authorizeDealer($dealer, $request);
+
+        $dealer->update(['status' => ! $dealer->status]);
+
+        return back()->with('success', $this->partyLabel($this->partyType($request, $dealer)).' status updated successfully.');
     }
 
     protected function validateDealer(Request $request, ?int $dealerId = null): array
     {
         return $request->validate([
             'branch_id' => ['nullable', 'integer'],
+            'party_type' => ['required', 'in:dealer,vendor,reseller'],
             'business_name' => ['required', 'string', 'max:255'],
+            'type_of_business' => ['nullable', 'string', 'max:255'],
+            'year_established' => ['nullable', 'string', 'max:20'],
             'contact_person' => ['nullable', 'string', 'max:255'],
+            'designation' => ['nullable', 'string', 'max:255'],
             'phone' => ['nullable', 'string', 'max:30'],
             'alternate_phone' => ['nullable', 'string', 'max:30'],
             'email' => ['nullable', 'email', 'max:255'],
@@ -325,12 +402,25 @@ class DealerController extends Controller
             'pan_no' => ['nullable', 'string', 'max:30'],
             'city' => ['nullable', 'string', 'max:120'],
             'state' => ['nullable', 'string', 'max:120'],
+            'pin_code' => ['nullable', 'string', 'max:20'],
             'country' => ['nullable', 'string', 'max:120'],
             'billing_address' => ['nullable', 'string'],
             'shipping_address' => ['nullable', 'string'],
+            'current_business_activity' => ['nullable', 'string'],
+            'existing_brands' => ['nullable', 'string'],
+            'monthly_turnover' => ['nullable', 'string', 'max:50'],
+            'experience_years' => ['nullable', 'string', 'max:50'],
             'opening_balance' => ['nullable', 'numeric', 'min:0'],
             'credit_limit' => ['nullable', 'numeric', 'min:0'],
             'payment_terms_days' => ['nullable', 'integer', 'min:0'],
+            'bank_name' => ['nullable', 'string', 'max:255'],
+            'bank_account_number' => ['nullable', 'string', 'max:100'],
+            'bank_ifsc' => ['nullable', 'string', 'max:30'],
+            'credit_requirement' => ['nullable', 'string', 'max:255'],
+            'document_checklist' => ['nullable', 'array'],
+            'document_checklist.*' => ['nullable', 'string', 'max:80'],
+            'tds_enabled' => ['nullable', 'boolean'],
+            'default_tds_percent' => ['nullable', 'numeric', 'min:0', 'max:100'],
             'application_file' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png,webp', 'max:5120'],
             'remove_application' => ['nullable', 'boolean'],
             'notes' => ['nullable', 'string'],
@@ -341,9 +431,10 @@ class DealerController extends Controller
     protected function authorizeDealer(Dealer $dealer, Request $request): void
     {
         abort_unless((int) $dealer->business_id === $this->businessId(), 403);
+        abort_unless($dealer->party_type === $this->partyType($request, $dealer), 404);
 
         $activeBranchId = $this->activeBranchId($request);
-        if ($this->branchRestrictedRole() && $activeBranchId && $dealer->branch_id && (int) $dealer->branch_id !== (int) $activeBranchId) {
+        if ($dealer->party_type === 'vendor' && $this->branchRestrictedRole() && $activeBranchId && $dealer->branch_id && (int) $dealer->branch_id !== (int) $activeBranchId) {
             abort(403);
         }
     }
@@ -354,7 +445,7 @@ class DealerController extends Controller
             return $this->activeBranchId($request);
         }
 
-        if (!$requestedBranchId) {
+        if (! $requestedBranchId) {
             return null;
         }
 
@@ -394,15 +485,18 @@ class DealerController extends Controller
 
     protected function dealerSummary(Request $request): array
     {
-        $query = Dealer::query()->where('business_id', $this->businessId());
+        $partyType = $this->partyType($request);
+        $query = Dealer::query()
+            ->where('business_id', $this->businessId())
+            ->where('party_type', $partyType);
 
         $activeBranchId = $this->activeBranchId($request);
-        if ($this->branchRestrictedRole() && $activeBranchId) {
+        if ($partyType === 'vendor' && $this->branchRestrictedRole() && $activeBranchId) {
             $query->where(function ($nested) use ($activeBranchId) {
                 $nested->where('branch_id', $activeBranchId)
                     ->orWhereNull('branch_id');
             });
-        } elseif ($request->filled('branch_id')) {
+        } elseif ($partyType === 'vendor' && $request->filled('branch_id')) {
             $query->where('branch_id', (int) $request->branch_id);
         }
 
@@ -414,22 +508,59 @@ class DealerController extends Controller
             'purchase_total' => (float) Invoice::query()
                 ->where('business_id', $this->businessId())
                 ->when($this->branchRestrictedRole() && $activeBranchId, fn ($invoiceQuery) => $invoiceQuery->where('branch_id', $activeBranchId))
-                ->when(!$this->branchRestrictedRole() && $request->filled('branch_id'), fn ($invoiceQuery) => $invoiceQuery->where('branch_id', (int) $request->branch_id))
-                ->whereNotNull('dealer_id')
+                ->when(! $this->branchRestrictedRole() && $request->filled('branch_id'), fn ($invoiceQuery) => $invoiceQuery->where('branch_id', (int) $request->branch_id))
+                ->whereIn('dealer_id', (clone $query)->pluck('id'))
                 ->sum('grand_total'),
             'paid_total' => (float) Invoice::query()
                 ->where('business_id', $this->businessId())
                 ->when($this->branchRestrictedRole() && $activeBranchId, fn ($invoiceQuery) => $invoiceQuery->where('branch_id', $activeBranchId))
-                ->when(!$this->branchRestrictedRole() && $request->filled('branch_id'), fn ($invoiceQuery) => $invoiceQuery->where('branch_id', (int) $request->branch_id))
-                ->whereNotNull('dealer_id')
+                ->when(! $this->branchRestrictedRole() && $request->filled('branch_id'), fn ($invoiceQuery) => $invoiceQuery->where('branch_id', (int) $request->branch_id))
+                ->whereIn('dealer_id', (clone $query)->pluck('id'))
                 ->sum('paid_amount'),
             'pending_total' => (float) Invoice::query()
                 ->where('business_id', $this->businessId())
                 ->when($this->branchRestrictedRole() && $activeBranchId, fn ($invoiceQuery) => $invoiceQuery->where('branch_id', $activeBranchId))
-                ->when(!$this->branchRestrictedRole() && $request->filled('branch_id'), fn ($invoiceQuery) => $invoiceQuery->where('branch_id', (int) $request->branch_id))
-                ->whereNotNull('dealer_id')
+                ->when(! $this->branchRestrictedRole() && $request->filled('branch_id'), fn ($invoiceQuery) => $invoiceQuery->where('branch_id', (int) $request->branch_id))
+                ->whereIn('dealer_id', (clone $query)->pluck('id'))
                 ->sum('pending_amount'),
         ];
+    }
+
+    protected function partyType(Request $request, ?Dealer $dealer = null): string
+    {
+        $routeName = (string) $request->route()?->getName();
+
+        if (str_contains($routeName, '.vendors.')) {
+            return 'vendor';
+        }
+
+        if (str_contains($routeName, '.resellers.')) {
+            return 'reseller';
+        }
+
+        if (str_contains($routeName, '.dealers.')) {
+            return 'dealer';
+        }
+
+        return in_array($dealer?->party_type, ['vendor', 'reseller'], true) ? $dealer->party_type : 'dealer';
+    }
+
+    protected function partyLabel(string $partyType): string
+    {
+        return match ($partyType) {
+            'vendor' => 'Vendor',
+            'reseller' => 'Reseller',
+            default => 'Dealer',
+        };
+    }
+
+    protected function resourceName(string $partyType): string
+    {
+        return match ($partyType) {
+            'vendor' => 'vendors',
+            'reseller' => 'resellers',
+            default => 'dealers',
+        };
     }
 
     protected function generateDealerCode(?int $branchId, string $dealerBusinessName): string

@@ -2,7 +2,7 @@
   use Illuminate\Support\Str;
   $configData = Helper::appClasses();
 
-  $currencySymbol = $currencySymbol ?? '₹';
+  $currencySymbol = $currencySymbol ?? auth()->user()->business?->currency_symbol ?? html_entity_decode('&#8377;', ENT_QUOTES, 'UTF-8');
   $rolePrefix = $rolePrefix ?? 'admin';
 
   $dashboard = $dashboard ?? [];
@@ -31,6 +31,11 @@
           'pending_amount' => 0,
           'collected_amount' => 0,
           'avg_order_value' => 0,
+          'amc_total_count' => 0,
+          'amc_active_count' => 0,
+          'amc_amount_total' => 0,
+          'amc_active_amount' => 0,
+          'amc_due_soon_count' => 0,
       ],
       $dashboard,
   );
@@ -132,6 +137,21 @@
               <small class="text-body-secondary">Master records</small>
             </div>
             <span class="badge bg-label-success rounded p-2"><i class="icon-base ti tabler-package icon-md"></i></span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-xl-3 col-md-6">
+      <div class="card h-100">
+        <div class="card-body">
+          <div class="d-flex justify-content-between align-items-start">
+            <div>
+              <p class="text-body mb-1">AMC Subscriptions</p>
+              <h4 class="mb-1">{{ number_format((int) $d['amc_active_count']) }} / {{ number_format((int) $d['amc_total_count']) }}</h4>
+              <small class="text-body-secondary">Amount {{ $currencySymbol }}{{ number_format((float) $d['amc_amount_total'], 2) }} · Due soon {{ number_format((int) $d['amc_due_soon_count']) }}</small>
+            </div>
+            <span class="badge bg-label-warning rounded p-2"><i class="icon-base ti tabler-calendar-repeat icon-md"></i></span>
           </div>
         </div>
       </div>
@@ -401,7 +421,7 @@
                 @endphp
                 <tr>
                   <td>
-                    <a href="{{ route($rolePrefix . '.invoices.show', $invoice->id) }}" class="fw-medium">
+                    <a href="{{ route($rolePrefix . '.invoices.show', $rolePrefix === 'admin' ? ['invoice' => $invoice->id] : ['branch' => $invoice->branch_id ?: $activeBranchId, 'invoice' => $invoice->id]) }}" class="fw-medium">
                       {{ $invoice->invoice_no ?? 'INV-' . $invoice->id }}
                     </a>
                   </td>

@@ -14,12 +14,22 @@ class QuotationItem extends Model
         'product_id',
         'item_name',
         'description',
+        'hsn_code',
+        'model_number',
         'qty',
+        'unit_name',
+        'rate',
+        'amount',
         'unit_price',
+        'price_type',
+        'product_type',
+        'mrp_snapshot',
         'discount_percent',
         'discount_amount',
         'tax_percent',
+        'tax_type',
         'tax_amount',
+        'taxable_value',
         'line_total',
     ];
 
@@ -33,6 +43,8 @@ class QuotationItem extends Model
             'tax_percent' => 'decimal:2',
             'tax_amount' => 'decimal:2',
             'line_total' => 'decimal:2',
+            'mrp_snapshot' => 'decimal:2',
+            'taxable_value' => 'decimal:2',
         ];
     }
 

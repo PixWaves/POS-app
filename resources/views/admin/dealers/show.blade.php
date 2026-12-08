@@ -1,6 +1,6 @@
 @extends('layouts/layoutMaster')
 
-@section('title', 'Dealer Details')
+@section('title', ($partyLabel ?? 'Dealer') . ' Details')
 
 @section('content')
   <div class="row g-4">
@@ -16,16 +16,16 @@
         </div>
 
         <div class="d-flex gap-2 flex-wrap">
-          <a href="{{ route($rolePrefix . '.dealers.index', $routeParams) }}" class="btn btn-label-secondary">Back</a>
-          @if (\Illuminate\Support\Facades\Route::has($rolePrefix . '.invoice-payments.create'))
+          <a href="{{ route($rolePrefix . '.' . ($resourceName ?? 'dealers') . '.index', $routeParams) }}" class="btn btn-label-secondary">Back</a>
+          @if (($partyType ?? 'dealer') === 'dealer' && \Illuminate\Support\Facades\Route::has($rolePrefix . '.invoice-payments.create'))
             <a href="{{ route($rolePrefix . '.invoice-payments.create', $routeParams + ['dealer_id' => $dealer->id]) }}"
               class="btn btn-label-info">Add Collection</a>
           @endif
           @if ($canManageDealers)
-            <a href="{{ route($rolePrefix . '.dealers.edit', $routeParams + ['dealer' => $dealer->id]) }}"
+            <a href="{{ route($rolePrefix . '.' . ($resourceName ?? 'dealers') . '.edit', $routeParams + ['dealer' => $dealer->id]) }}"
               class="btn btn-primary">Edit</a>
-            <form method="POST" action="{{ route($rolePrefix . '.dealers.destroy', $routeParams + ['dealer' => $dealer->id]) }}"
-              onsubmit="return confirm('Delete this dealer?')">
+            <form method="POST" action="{{ route($rolePrefix . '.' . ($resourceName ?? 'dealers') . '.destroy', $routeParams + ['dealer' => $dealer->id]) }}"
+              onsubmit="return confirm('Delete this {{ strtolower($partyLabel ?? 'dealer') }}?')">
               @csrf
               @method('DELETE')
               <button type="submit" class="btn btn-label-danger">Delete</button>
@@ -37,7 +37,7 @@
 
     <div class="col-lg-4">
       <div class="card h-100">
-        <div class="card-header"><h5 class="mb-0">Dealer Info</h5></div>
+        <div class="card-header"><h5 class="mb-0">{{ $partyLabel ?? 'Dealer' }} Info</h5></div>
         <div class="card-body">
           <div class="mb-2"><strong>Branch:</strong> {{ $dealer->branch?->name ?: 'Shared' }}</div>
           <div class="mb-2"><strong>Contact:</strong> {{ $dealer->contact_person ?: '-' }}</div>
@@ -55,7 +55,7 @@
           @if ($dealer->application_path)
             <div class="mt-3">
               <a href="{{ asset('storage/' . $dealer->application_path) }}" target="_blank" class="btn btn-sm btn-label-primary">
-                View Dealer Application
+                View {{ $partyLabel ?? 'Dealer' }} Application
               </a>
             </div>
           @endif
@@ -79,7 +79,7 @@
 
     <div class="col-lg-4">
       <div class="card h-100">
-        <div class="card-header"><h5 class="mb-0">Sales Summary</h5></div>
+        <div class="card-header"><h5 class="mb-0">{{ ($partyType ?? 'dealer') === 'vendor' ? 'Purchase Summary' : 'Sales Summary' }}</h5></div>
         <div class="card-body">
           <div class="mb-2"><strong>Total Invoices:</strong> {{ (int) ($salesSummary->invoice_count ?? 0) }}</div>
           <div class="mb-2"><strong>Total Sales:</strong> {{ number_format((float) ($salesSummary->total_sales ?? 0), 2) }}</div>
@@ -95,7 +95,7 @@
 
     <div class="col-12">
       <div class="card">
-        <div class="card-header"><h5 class="mb-0">Sales Details</h5></div>
+        <div class="card-header"><h5 class="mb-0">{{ ($partyType ?? 'dealer') === 'vendor' ? 'Purchase Details' : 'Sales Details' }}</h5></div>
         <div class="table-responsive">
           <table class="table align-middle mb-0">
             <thead class="table-light">

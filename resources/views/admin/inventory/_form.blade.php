@@ -17,10 +17,11 @@
       $rolePrefix = 'delivery';
   }
 
-  $activeBranchId =
-      request()->route('branch')?->id ??
-      (request()->route('branch') ??
-          (session('active_branch_id') ?? (auth()->user()->default_branch_id ?? ($branches->first()->id ?? null))));
+  $routeBranch = request()->route('branch');
+  $activeBranchId = $routeBranch
+      ? (is_object($routeBranch) ? (int) $routeBranch->id : (int) $routeBranch)
+      : (auth()->user()->preferredBranchId(session()->has('active_branch_id') ? (int) session('active_branch_id') : null)
+          ?? ($branches->first()->id ?? null));
 
   $isRestrictedBranchRole = !in_array($rolePrefix, ['admin', 'directors', 'accounts'], true);
   $visibleBranches = $isRestrictedBranchRole ? $branches->where('id', $activeBranchId)->values() : $branches;
@@ -47,7 +48,7 @@
         </div>
 
         <div class="row g-3">
-          <div class="col-md-6">
+          <div class="col-md-8">
             <label class="form-label">Item Name <span class="text-danger">*</span></label>
             <input type="text" name="name" class="form-control form-control-lg text-uppercase"
               value="{{ old('name', $item->name ?? '') }}" placeholder="Enter item name" required>
@@ -67,20 +68,9 @@
 
           <div class="col-md-3">
             <label class="form-label">Item Code</label>
-            <input type="text" name="item_code" class="form-control"
-              value="{{ old('item_code', $item->item_code ?? '') }}" placeholder="Item Code">
-          </div>
-
-          <div class="col-md-3">
-            <label class="form-label">SKU</label>
-            <input type="text" name="sku" class="form-control" value="{{ old('sku', $item->sku ?? '') }}"
-              placeholder="SKU">
-          </div>
-
-          <div class="col-md-3">
-            <label class="form-label">Barcode</label>
-            <input type="text" name="barcode" class="form-control" value="{{ old('barcode', $item->barcode ?? '') }}"
-              placeholder="Barcode">
+            <input type="text" class="form-control bg-light"
+              value="{{ $item->item_code ?? 'Generated automatically after save' }}" readonly>
+            <small class="text-muted">Generated automatically; SKU and barcode are not used.</small>
           </div>
 
           <div class="col-md-3">
@@ -90,15 +80,37 @@
           </div>
 
           <div class="col-md-3">
-            <label class="form-label">Category</label>
-            <select name="category_id" class="form-select">
+            <label class="form-label">Category <span class="text-danger">*</span></label>
+            <select name="category_id" id="category_id" class="form-select" required>
               <option value="">Select Category</option>
               @foreach ($categories as $category)
-                <option value="{{ $category->id }}" @selected((string) old('category_id', $item->category_id ?? '') === (string) $category->id)>
+                <option value="{{ $category->id }}"
+                  data-enable-purchase-price="{{ $category->isPriceEnabled('purchase_price') ? 1 : 0 }}"
+                  data-enable-mrp="{{ $category->isPriceEnabled('mrp') ? 1 : 0 }}"
+                  data-enable-listing-price="{{ $category->isPriceEnabled('listing_price') ? 1 : 0 }}"
+                  data-enable-dealer-price="{{ $category->isPriceEnabled('dealer_price') ? 1 : 0 }}"
+                  data-enable-reseller-price="{{ $category->isPriceEnabled('reseller_price') ? 1 : 0 }}"
+                  data-enable-price15="{{ $category->isPriceEnabled('price_15') ? 1 : 0 }}"
+                  data-enable-price20="{{ $category->isPriceEnabled('price_20') ? 1 : 0 }}"
+                  data-enable-price25="{{ $category->isPriceEnabled('price_25') ? 1 : 0 }}"
+                  data-enable-price30="{{ $category->isPriceEnabled('price_30') ? 1 : 0 }}"
+                  data-enable-price40="{{ $category->isPriceEnabled('price_40') ? 1 : 0 }}"
+                  data-enable-price50="{{ $category->isPriceEnabled('price_50') ? 1 : 0 }}"
+                  data-enable-price55="{{ $category->isPriceEnabled('price_55') ? 1 : 0 }}"
+                  @selected((string) old('category_id', $item->category_id ?? '') === (string) $category->id)>
                   {{ $category->name }}
                 </option>
               @endforeach
             </select>
+          </div>
+
+          <div class="col-md-3">
+            <label class="form-label">Invoice Product Group <span class="text-danger">*</span></label>
+            <select name="invoice_group" class="form-select" required>
+              <option value="professional" @selected(old('invoice_group', $item->invoice_group ?? 'professional') === 'professional')>Professional</option>
+              <option value="domestic" @selected(old('invoice_group', $item->invoice_group ?? '') === 'domestic')>Domestic</option>
+            </select>
+            <small class="text-muted">Domestic and Professional products print on separate invoices.</small>
           </div>
 
           <div class="col-md-3">
@@ -153,7 +165,7 @@
         </div>
 
         <div class="row g-3">
-          <div class="col-md-4">
+          <div class="col-md-3" data-price-field="purchase-price">
             <label class="form-label">Purchase Price</label>
             <div class="input-group">
               <span class="input-group-text"><i class="icon-base ti tabler-currency-rupee"></i></span>
@@ -162,16 +174,25 @@
             </div>
           </div>
 
-          <div class="col-md-4">
-            <label class="form-label">MRP / Selling Price</label>
+          <div class="col-md-3" data-price-field="mrp">
+            <label class="form-label">MRP</label>
             <div class="input-group">
               <span class="input-group-text"><i class="icon-base ti tabler-currency-rupee"></i></span>
-              <input type="number" step="0.01" min="0" name="sales_price" class="form-control"
-                value="{{ old('sales_price', $item->sales_price ?? 0) }}">
+              <input type="number" step="0.01" min="0" name="mrp" class="form-control"
+                value="{{ old('mrp', $item->mrp ?? 0) }}">
             </div>
           </div>
 
-          <div class="col-md-4">
+          <div class="col-md-3" data-price-field="listing-price">
+            <label class="form-label">Listing / Selling Price</label>
+            <div class="input-group">
+              <span class="input-group-text"><i class="icon-base ti tabler-currency-rupee"></i></span>
+              <input type="number" step="0.01" min="0" name="listing_price" class="form-control"
+                value="{{ old('listing_price', $item->listing_price ?? $item->sales_price ?? 0) }}">
+            </div>
+          </div>
+
+          <div class="col-md-3" data-price-field="dealer-price">
             <label class="form-label">Dealer Price</label>
             <div class="input-group">
               <span class="input-group-text"><i class="icon-base ti tabler-currency-rupee"></i></span>
@@ -179,6 +200,29 @@
                 value="{{ old('dealer_price', $item->dealer_price ?? 0) }}">
             </div>
           </div>
+
+          <div class="col-md-3" data-price-field="reseller-price">
+            <label class="form-label">Reseller Price</label>
+            <div class="input-group">
+              <span class="input-group-text"><i class="icon-base ti tabler-currency-rupee"></i></span>
+              <input type="number" step="0.01" min="0" name="reseller_price" class="form-control"
+                value="{{ old('reseller_price', $item->reseller_price ?? 0) }}">
+            </div>
+          </div>
+
+          @foreach ([15, 20, 25, 30, 40, 50, 55] as $ratePercent)
+            @php
+              $priceField = 'price_'.$ratePercent;
+            @endphp
+            <div class="col-md-3" data-price-field="price-{{ $ratePercent }}">
+              <label class="form-label">{{ $ratePercent }}% Rate</label>
+              <div class="input-group">
+                <span class="input-group-text"><i class="icon-base ti tabler-currency-rupee"></i></span>
+                <input type="number" step="0.01" min="0" name="{{ $priceField }}" class="form-control"
+                  value="{{ old($priceField, data_get($item ?? null, $priceField, 0)) }}">
+              </div>
+            </div>
+          @endforeach
 
           <div class="col-md-4">
             <label class="form-label">Preferred Vendor</label>
@@ -328,6 +372,27 @@
     document.addEventListener('DOMContentLoaded', function() {
       const received = document.getElementById('received_stock');
       const current = document.getElementById('current_stock');
+      const category = document.getElementById('category_id');
+
+      const updatePriceFields = function() {
+        if (!category) return;
+
+        const option = category.selectedOptions[0];
+
+        document.querySelectorAll('[data-price-field]').forEach(function(wrapper) {
+          const input = wrapper.querySelector('input');
+          const priceField = wrapper.dataset.priceField || '';
+          const datasetKey = 'enable' + priceField.split('-').map(part => part.charAt(0).toUpperCase() + part.slice(1)).join('');
+          const enabled = Boolean(option?.value) && option.dataset[datasetKey] === '1';
+          wrapper.classList.toggle('d-none', !enabled);
+          if (input) input.disabled = !enabled;
+        });
+      };
+
+      if (category) {
+        category.addEventListener('change', updatePriceFields);
+        updatePriceFields();
+      }
 
       if (!received || !current) return;
 

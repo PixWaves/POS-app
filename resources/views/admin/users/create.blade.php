@@ -47,6 +47,8 @@
                   <input type="text" name="phone" value="{{ old('phone') }}" class="form-control">
                 </div>
 
+                @include('admin.users._staff_fields', ['user' => null])
+
                 <div class="col-md-6">
                   <label class="form-label">Password</label>
                   <input type="text" name="password" class="form-control" placeholder="Leave blank to auto-generate">

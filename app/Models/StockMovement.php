@@ -31,8 +31,8 @@ class StockMovement extends Model
     protected $casts = [
         'movement_date' => 'date',
         'movement_at' => 'datetime',
-        'qty' => 'integer',
-        'balance_qty' => 'integer',
+        'qty' => 'decimal:2',
+        'balance_qty' => 'decimal:2',
         'unit_cost' => 'decimal:2',
         'amount' => 'decimal:2',
         'meta' => 'array',

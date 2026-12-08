@@ -21,7 +21,7 @@
           </div>
         @endif
 
-        <form method="POST" action="{{ route('admin.branches.store') }}">
+        <form method="POST" action="{{ route('admin.branches.store') }}" enctype="multipart/form-data">
           @csrf
 
           <div class="row g-4">
@@ -34,6 +34,35 @@
             <div class="col-md-6">
               <label class="form-label">Branch Code</label>
               <input type="text" name="code" value="{{ old('code') }}" class="form-control text-uppercase">
+            </div>
+
+            <div class="col-md-4">
+              <label class="form-label">Invoice Prefix</label>
+              <input type="text" name="invoice_prefix" value="{{ old('invoice_prefix') }}"
+                class="form-control text-uppercase" placeholder="CHN">
+            </div>
+
+            <div class="col-md-4">
+              <label class="form-label">Invoice Start Number</label>
+              <input type="number" min="1" name="invoice_start_number" value="{{ old('invoice_start_number', 1) }}"
+                class="form-control">
+            </div>
+
+            <div class="col-md-4">
+              <label class="form-label">Proforma Prefix</label>
+              <input type="text" name="proforma_prefix" value="{{ old('proforma_prefix') }}"
+                class="form-control text-uppercase" placeholder="NGP-CH">
+            </div>
+
+            <div class="col-md-4">
+              <label class="form-label">Proforma Start Number</label>
+              <input type="number" min="1" name="proforma_start_number" value="{{ old('proforma_start_number', 1) }}"
+                class="form-control">
+            </div>
+
+            <div class="col-md-4">
+              <label class="form-label">Branch Logo</label>
+              <input type="file" name="logo" class="form-control" accept=".jpg,.jpeg,.png,.webp">
             </div>
 
             <div class="col-md-4">
@@ -88,6 +117,11 @@
             <div class="col-12">
               <label class="form-label">Address</label>
               <textarea name="address" rows="4" class="form-control">{{ old('address') }}</textarea>
+            </div>
+
+            <div class="col-12">
+              <label class="form-label">Invoice Footer</label>
+              <textarea name="invoice_footer" rows="3" class="form-control">{{ old('invoice_footer') }}</textarea>
             </div>
           </div>
 

@@ -45,7 +45,7 @@
             <div class="col-md-3">
               <label class="form-label">Search</label>
               <input type="text" name="search" class="form-control" value="{{ request('search') }}"
-                placeholder="Product / SKU / Model / Notes">
+                placeholder="Product / Item Code / Model / Notes">
             </div>
             <div class="col-md-2">
               <label class="form-label">Branch</label>
@@ -128,7 +128,7 @@
                   <td>{{ optional($movement->movement_at)->format('d-m-Y h:i A') }}</td>
                   <td>
                     <div class="fw-semibold">{{ optional($movement->product)->name ?? '-' }}</div>
-                    <small class="text-muted">{{ optional($movement->product)->sku ?? '-' }} @if (optional($movement->product)->model_no)
+                    <small class="text-muted">{{ optional($movement->product)->item_code ?? '-' }} @if (optional($movement->product)->model_no)
                         | {{ $movement->product->model_no }}
                       @endif
                     </small>

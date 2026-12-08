@@ -10,19 +10,27 @@ class Branch extends Model
         'business_id',
         'name',
         'code',
+        'invoice_prefix',
+        'invoice_start_number',
+        'proforma_prefix',
+        'proforma_start_number',
         'branch_type',
         'contact_person',
         'phone',
         'email',
         'gstin',
+        'logo_path',
         'state',
         'city',
         'address',
+        'invoice_footer',
         'status',
     ];
 
     protected $casts = [
         'status' => 'boolean',
+        'invoice_start_number' => 'integer',
+        'proforma_start_number' => 'integer',
     ];
 
     public function business()
