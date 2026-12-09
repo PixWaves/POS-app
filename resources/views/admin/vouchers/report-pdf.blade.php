@@ -67,6 +67,8 @@
   @php
     $currencySymbol = auth()->user()->business?->currency_symbol ?: html_entity_decode('&#8377;', ENT_QUOTES, 'UTF-8');
     $money = fn ($value) => $currencySymbol . ' ' . number_format((float) $value, 2);
+    $salesBase = (float) ($tallyProfitAndLoss['sales_base'] ?? 0);
+    $accountPercent = fn ($amount) => $salesBase > 0 ? round(((float) $amount / $salesBase) * 100, 2) : 0;
   @endphp
 
   <div class="title">Accounting Income & Expense Report</div>
@@ -101,6 +103,37 @@
         <td><strong>TDS</strong><br>{{ $money($summary['tds_total'] ?? 0) }}</td>
         <td></td>
       </tr>
+    </tbody>
+  </table>
+
+  <div class="section-title">Profit &amp; Loss A/c — Tally Style</div>
+  <table>
+    <thead>
+      <tr>
+        <th>Particulars</th>
+        <th class="text-end">Amount</th>
+        <th class="text-end">% of Sales</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr><th colspan="3">Trading Account</th></tr>
+      @forelse ($tallyProfitAndLoss['direct_income_accounts'] as $account)
+        <tr><td>{{ $account->name }}</td><td class="text-end">{{ $money($account->balance) }}</td><td class="text-end">{{ number_format($accountPercent($account->balance), 2) }}%</td></tr>
+      @empty
+        <tr><td colspan="3">No direct income postings.</td></tr>
+      @endforelse
+      @foreach ($tallyProfitAndLoss['direct_expense_accounts'] as $account)
+        <tr><td>Less: {{ $account->name }}</td><td class="text-end">{{ $money($account->balance) }}</td><td class="text-end">{{ number_format($accountPercent($account->balance), 2) }}%</td></tr>
+      @endforeach
+      <tr><th>{{ $tallyProfitAndLoss['gross_result_label'] }}</th><th class="text-end">{{ $money(abs($tallyProfitAndLoss['gross_profit'])) }}</th><th class="text-end">{{ number_format(abs((float) $tallyProfitAndLoss['gross_profit_percent']), 2) }}%</th></tr>
+      <tr><th colspan="3">Income Statement</th></tr>
+      @foreach ($tallyProfitAndLoss['indirect_income_accounts'] as $account)
+        <tr><td>Add: {{ $account->name }}</td><td class="text-end">{{ $money($account->balance) }}</td><td class="text-end">{{ number_format($accountPercent($account->balance), 2) }}%</td></tr>
+      @endforeach
+      @foreach ($tallyProfitAndLoss['indirect_expense_accounts'] as $account)
+        <tr><td>Less: {{ $account->name }}</td><td class="text-end">{{ $money($account->balance) }}</td><td class="text-end">{{ number_format($accountPercent($account->balance), 2) }}%</td></tr>
+      @endforeach
+      <tr><th>{{ $tallyProfitAndLoss['result_label'] }}</th><th class="text-end">{{ $money(abs($tallyProfitAndLoss['net_profit'])) }}</th><th class="text-end">{{ number_format(abs((float) $tallyProfitAndLoss['net_profit_percent']), 2) }}%</th></tr>
     </tbody>
   </table>
 

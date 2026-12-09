@@ -6,6 +6,15 @@ use Illuminate\Foundation\Http\FormRequest;
 
 class UpdateBusinessProfileRequest extends FormRequest
 {
+    protected function prepareForValidation(): void
+    {
+        $this->merge([
+            'eway_gstin' => strtoupper(trim((string) $this->eway_gstin)) ?: null,
+            'eway_state_code' => trim((string) $this->eway_state_code) ?: null,
+            'eway_pincode' => trim((string) $this->eway_pincode) ?: null,
+        ]);
+    }
+
     public function authorize(): bool
     {
         return auth()->check() && auth()->user()->hasRole('Admin');
@@ -61,13 +70,13 @@ class UpdateBusinessProfileRequest extends FormRequest
             'whatsapp_template_language' => ['nullable', 'string', 'max:20'],
             'whatsapp_invoice_template' => ['nullable', 'string'],
             'eway_enabled' => ['nullable', 'boolean'],
-            'eway_base_url' => ['nullable', 'url', 'max:500'],
-            'eway_generate_path' => ['nullable', 'string', 'max:255'],
+            'eway_base_url' => ['nullable', 'required_if:eway_enabled,1', 'url', 'max:500'],
+            'eway_generate_path' => ['nullable', 'required_if:eway_enabled,1', 'string', 'max:255'],
             'eway_api_key' => ['nullable', 'string', 'max:5000'],
             'eway_client_id' => ['nullable', 'string', 'max:5000'],
             'eway_client_secret' => ['nullable', 'string', 'max:5000'],
             'eway_auth_token' => ['nullable', 'string', 'max:10000'],
-            'eway_gstin' => ['nullable', 'regex:/^[0-9A-Z]{15}$/'],
+            'eway_gstin' => ['nullable', 'regex:/^\d{2}[0-9A-Z]{13}$/'],
             'eway_state_code' => ['nullable', 'digits:2'],
             'eway_pincode' => ['nullable', 'digits:6'],
             'eway_timeout' => ['nullable', 'integer', 'between:5,120'],

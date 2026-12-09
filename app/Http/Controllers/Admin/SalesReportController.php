@@ -8,6 +8,7 @@ use App\Models\AmcContract;
 use App\Models\Branch;
 use App\Models\Invoice;
 use App\Models\InvoiceItem;
+use App\Models\InvoicePayment;
 use App\Models\Product;
 use App\Services\AccountingService;
 use App\Services\ProductPriceService;
@@ -16,7 +17,9 @@ use App\Support\RoleBranchSupport;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 use Maatwebsite\Excel\Facades\Excel;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -65,7 +68,7 @@ class SalesReportController extends Controller
                 'Courier Charge',
                 'Installation Charge',
                 'Advance Applied',
-                'Final Collected',
+                'Filtered Item Total',
                 'Purchase Cost',
                 'Profit Amount',
                 'Profit %',
@@ -99,7 +102,7 @@ class SalesReportController extends Controller
                     number_format((float) ($invoice->courier_charge ?? 0), 2, '.', ''),
                     number_format((float) ($invoice->installation_charge ?? 0), 2, '.', ''),
                     number_format((float) ($invoice->advance_applied_amount ?? 0), 2, '.', ''),
-                    number_format((float) ($invoice->grand_total ?? 0), 2, '.', ''),
+                    number_format((float) ($invoice->item_final_collected_total ?? 0), 2, '.', ''),
                     number_format((float) ($invoice->purchase_cost_total ?? 0), 2, '.', ''),
                     number_format((float) ($invoice->profit_amount ?? 0), 2, '.', ''),
                     number_format((float) ($invoice->profit_percent ?? 0), 2, '.', ''),
@@ -135,12 +138,7 @@ class SalesReportController extends Controller
     protected function reportData(Request $request, bool $paginate = true): array
     {
         $businessId = $this->getBusinessId($request);
-        $fromDate = $request->filled('from_date')
-            ? Carbon::parse($request->from_date)->startOfDay()
-            : now()->startOfMonth()->startOfDay();
-        $toDate = $request->filled('to_date')
-            ? Carbon::parse($request->to_date)->endOfDay()
-            : now()->endOfMonth()->endOfDay();
+        [$fromDate, $toDate, $reportMonth] = $this->resolveDateRange($request);
         $activeBranchId = $this->activeBranchId($request);
         $isBranchRestricted = $this->branchRestrictedRole();
 
@@ -163,14 +161,15 @@ class SalesReportController extends Controller
                 COALESCE(SUM(installation_charge), 0) as installation_amount,
                 COALESCE(SUM(transport_charge), 0) as transport_amount,
                 COALESCE(SUM(wooden_packing_charge), 0) as wooden_packing_amount,
+                COALESCE(SUM(advance_applied_amount), 0) as advance_applied_amount,
                 COALESCE(SUM(grand_total), 0) as grand_total_amount,
-                COALESCE(SUM(CASE WHEN UPPER(COALESCE(payment_mode, "")) = "CASH" THEN grand_total ELSE 0 END), 0) as cash_sales_amount,
-                COALESCE(SUM(CASE WHEN UPPER(COALESCE(payment_mode, "")) = "CREDIT" THEN grand_total ELSE 0 END), 0) as credit_sales_amount,
+                COALESCE(SUM(CASE WHEN UPPER(COALESCE(payment_mode, \'\')) = \'CASH\' THEN grand_total ELSE 0 END), 0) as cash_sales_amount,
+                COALESCE(SUM(CASE WHEN UPPER(COALESCE(payment_mode, \'\')) = \'CREDIT\' THEN grand_total ELSE 0 END), 0) as credit_sales_amount,
                 COALESCE(SUM(paid_amount), 0) as collected_amount,
                 COALESCE(SUM(pending_amount), 0) as pending_amount,
                 COALESCE(AVG(grand_total), 0) as average_invoice_value,
-                COALESCE(SUM(CASE WHEN LOWER(COALESCE(payment_mode, "")) = "cash" THEN paid_amount ELSE 0 END), 0) as cash_collected_amount,
-                COALESCE(SUM(CASE WHEN LOWER(COALESCE(payment_mode, "")) <> "cash" AND COALESCE(payment_mode, "") <> "" THEN paid_amount ELSE 0 END), 0) as online_collected_amount
+                COALESCE(SUM(CASE WHEN LOWER(COALESCE(payment_mode, \'\')) = \'cash\' THEN paid_amount ELSE 0 END), 0) as cash_collected_amount,
+                COALESCE(SUM(CASE WHEN LOWER(COALESCE(payment_mode, \'\')) <> \'cash\' AND COALESCE(payment_mode, \'\') <> \'\' THEN paid_amount ELSE 0 END), 0) as online_collected_amount
             ')
             ->first();
 
@@ -178,10 +177,11 @@ class SalesReportController extends Controller
             ->join('invoices', 'invoices.id', '=', 'invoice_items.invoice_id')
             ->leftJoin('products', 'products.id', '=', 'invoice_items.product_id');
         $this->applyInvoiceFilters($itemSummaryQuery, $request, $fromDate, $toDate, $businessId, 'invoices');
+        $this->applyItemFilters($itemSummaryQuery, $request);
 
         $itemSummary = $itemSummaryQuery
             ->selectRaw('
-                COALESCE(SUM(CASE WHEN LOWER(COALESCE(invoice_items.product_type, products.invoice_group, "")) = "domestic" THEN invoice_items.qty * COALESCE(NULLIF(invoice_items.mrp_snapshot, 0), products.mrp, invoice_items.rate, invoice_items.unit_price, 0) ELSE 0 END), 0) as total_mrp_amount,
+                COALESCE(SUM(CASE WHEN LOWER(COALESCE(invoice_items.product_type, products.invoice_group, \'\')) = \'domestic\' THEN invoice_items.qty * COALESCE(NULLIF(invoice_items.mrp_snapshot, 0), products.mrp, invoice_items.rate, invoice_items.unit_price, 0) ELSE 0 END), 0) as total_mrp_amount,
                 COALESCE(SUM(invoice_items.qty * COALESCE(invoice_items.unit_price, invoice_items.rate, 0)), 0) as total_selling_amount,
                 COALESCE(SUM(invoice_items.qty * COALESCE(invoice_items.discount_amount, 0)), 0) as total_discount_amount,
                 COALESCE(SUM(invoice_items.taxable_value), 0) as total_taxable_amount,
@@ -231,15 +231,135 @@ class SalesReportController extends Controller
 
         $paymentModeQuery = Invoice::query();
         $this->applyInvoiceFilters($paymentModeQuery, $request, $fromDate, $toDate, $businessId);
+        $invoicePaymentModeExpression = "COALESCE(NULLIF(UPPER(payment_mode), ''), 'N/A')";
         $paymentModeCollection = $paymentModeQuery
             ->select(
-                DB::raw("COALESCE(NULLIF(payment_mode, ''), 'N/A') as payment_mode"),
+                DB::raw("{$invoicePaymentModeExpression} as payment_mode"),
                 DB::raw('COUNT(*) as invoice_count'),
                 DB::raw('COALESCE(SUM(grand_total), 0) as sales_amount'),
                 DB::raw('COALESCE(SUM(paid_amount), 0) as collected_amount'),
                 DB::raw('COALESCE(SUM(pending_amount), 0) as pending_amount')
             )
-            ->groupBy('payment_mode')
+            ->groupByRaw($invoicePaymentModeExpression)
+            ->orderByDesc('sales_amount')
+            ->get();
+
+        $paymentMethodCollection = $this->paymentMethodCollection(
+            $request,
+            $fromDate,
+            $toDate,
+            $businessId,
+        );
+        $summary->cash_collected_amount = (float) optional(
+            $paymentMethodCollection->firstWhere('payment_mode', 'CASH')
+        )->collected_amount;
+        $summary->online_collected_amount = (float) $paymentMethodCollection
+            ->where('payment_mode', '!=', 'CASH')
+            ->sum('collected_amount');
+
+        $monthExpression = $this->monthExpression('invoices.document_date');
+        $monthItemTotalsQuery = InvoiceItem::query()
+            ->join('invoices as month_report_invoices', 'month_report_invoices.id', '=', 'invoice_items.invoice_id')
+            ->leftJoin('products as month_report_products', 'month_report_products.id', '=', 'invoice_items.product_id');
+        $this->applyInvoiceFilters(
+            $monthItemTotalsQuery,
+            $request,
+            $fromDate,
+            $toDate,
+            $businessId,
+            'month_report_invoices',
+        );
+        $this->applyItemFilters($monthItemTotalsQuery, $request);
+        $monthItemTotalsQuery
+            ->selectRaw('invoice_items.invoice_id')
+            ->selectRaw('COALESCE(SUM(invoice_items.taxable_value), 0) as taxable_amount')
+            ->selectRaw('COALESCE(SUM(invoice_items.tax_amount), 0) as tax_amount')
+            ->selectRaw('COALESCE(SUM(invoice_items.line_total), 0) as transaction_value')
+            ->selectRaw('COALESCE(SUM(invoice_items.qty * COALESCE(invoice_items.purchase_price_snapshot, month_report_products.purchase_price, 0)), 0) as purchase_cost')
+            ->groupBy('invoice_items.invoice_id');
+
+        $hasItemFilters = $request->filled('product_id')
+            || in_array(
+                strtolower((string) $request->input('item_type', $request->input('product_type', ''))),
+                ['domestic', 'professional'],
+                true,
+            );
+        $transactionValueExpression = $hasItemFilters
+            ? 'COALESCE(month_item_totals.transaction_value, 0)'
+            : 'invoices.grand_total';
+        $grossRevenueExpression = $hasItemFilters
+            ? 'COALESCE(month_item_totals.taxable_amount, 0)'
+            : '(invoices.grand_total - invoices.tax_total)';
+        $taxAmountExpression = $hasItemFilters
+            ? 'COALESCE(month_item_totals.tax_amount, 0)'
+            : 'invoices.tax_total';
+
+        $monthWiseQuery = Invoice::query()
+            ->leftJoinSub(
+                $monthItemTotalsQuery,
+                'month_item_totals',
+                fn ($join) => $join->on('month_item_totals.invoice_id', '=', 'invoices.id'),
+            );
+        $this->applyInvoiceFilters($monthWiseQuery, $request, $fromDate, $toDate, $businessId);
+        $monthWiseCollection = $monthWiseQuery
+            ->selectRaw("{$monthExpression} as month_key")
+            ->selectRaw('COUNT(*) as invoice_count')
+            ->selectRaw("COALESCE(SUM({$transactionValueExpression}), 0) as sales_amount")
+            ->selectRaw("COALESCE(SUM({$grossRevenueExpression}), 0) as gross_revenue_amount")
+            ->selectRaw("COALESCE(SUM({$taxAmountExpression}), 0) as tax_amount")
+            ->selectRaw('COALESCE(SUM(month_item_totals.purchase_cost), 0) as purchase_cost')
+            ->selectRaw("COALESCE(SUM({$grossRevenueExpression} - COALESCE(month_item_totals.purchase_cost, 0)), 0) as profit_amount")
+            ->selectRaw('COALESCE(SUM(invoices.paid_amount), 0) as collected_amount')
+            ->selectRaw('COALESCE(SUM(invoices.pending_amount), 0) as pending_amount')
+            ->groupByRaw($monthExpression)
+            ->orderBy('month_key')
+            ->get()
+            ->each(function ($row): void {
+                $grossRevenue = (float) ($row->gross_revenue_amount ?? 0);
+                $row->profit_percent = $grossRevenue !== 0.0
+                    ? round(((float) $row->profit_amount / abs($grossRevenue)) * 100, 2)
+                    : 0.0;
+            });
+
+        $tallySalesSummary = (object) [
+            'invoice_count' => (int) $monthWiseCollection->sum('invoice_count'),
+            'transaction_value' => round((float) $monthWiseCollection->sum('sales_amount'), 2),
+            'gross_revenue' => round((float) $monthWiseCollection->sum('gross_revenue_amount'), 2),
+            'tax_amount' => round((float) $monthWiseCollection->sum('tax_amount'), 2),
+            'purchase_cost' => round((float) $monthWiseCollection->sum('purchase_cost'), 2),
+            'gross_profit' => round((float) $monthWiseCollection->sum('profit_amount'), 2),
+            'collected_amount' => round((float) $monthWiseCollection->sum('collected_amount'), 2),
+            'pending_amount' => round((float) $monthWiseCollection->sum('pending_amount'), 2),
+        ];
+        $tallySalesSummary->gross_profit_percent = $tallySalesSummary->gross_revenue !== 0.0
+            ? round(($tallySalesSummary->gross_profit / abs($tallySalesSummary->gross_revenue)) * 100, 2)
+            : 0.0;
+
+        $productNameExpression = "COALESCE(NULLIF(products.name, ''), NULLIF(invoice_items.item_name, ''), 'Manual Item')";
+        $productTypeExpression = "LOWER(COALESCE(NULLIF(invoice_items.product_type, ''), NULLIF(products.invoice_group, ''), 'professional'))";
+        $productWiseQuery = InvoiceItem::query()
+            ->join('invoices', 'invoices.id', '=', 'invoice_items.invoice_id')
+            ->leftJoin('products', 'products.id', '=', 'invoice_items.product_id');
+        $this->applyInvoiceFilters($productWiseQuery, $request, $fromDate, $toDate, $businessId, 'invoices');
+        $this->applyItemFilters($productWiseQuery, $request);
+        $productWiseCollection = $productWiseQuery
+            ->select('invoice_items.product_id')
+            ->selectRaw("{$productNameExpression} as product_name")
+            ->selectRaw('MAX(COALESCE(products.model_no, invoice_items.model_number)) as model_number')
+            ->selectRaw('MAX(invoice_items.hsn_code) as hsn_code')
+            ->selectRaw("{$productTypeExpression} as product_type")
+            ->selectRaw('COUNT(DISTINCT invoice_items.invoice_id) as invoice_count')
+            ->selectRaw('COALESCE(SUM(invoice_items.qty), 0) as quantity_sold')
+            ->selectRaw('COALESCE(SUM(invoice_items.qty * COALESCE(invoice_items.unit_price, invoice_items.rate, 0)), 0) as gross_sales_amount')
+            ->selectRaw('COALESCE(SUM(invoice_items.qty * COALESCE(invoice_items.discount_amount, 0)), 0) as discount_amount')
+            ->selectRaw('COALESCE(SUM(invoice_items.taxable_value), 0) as taxable_amount')
+            ->selectRaw('COALESCE(SUM(invoice_items.tax_amount), 0) as tax_amount')
+            ->selectRaw('COALESCE(SUM(invoice_items.line_total), 0) as sales_amount')
+            ->selectRaw('COALESCE(SUM(invoice_items.qty * COALESCE(invoice_items.purchase_price_snapshot, products.purchase_price, 0)), 0) as purchase_cost')
+            ->selectRaw('COALESCE(SUM(invoice_items.taxable_value - (invoice_items.qty * COALESCE(invoice_items.purchase_price_snapshot, products.purchase_price, 0))), 0) as profit_amount')
+            ->groupBy('invoice_items.product_id')
+            ->groupByRaw($productNameExpression)
+            ->groupByRaw($productTypeExpression)
             ->orderByDesc('sales_amount')
             ->get();
 
@@ -313,6 +433,7 @@ class SalesReportController extends Controller
             ->join('invoices as report_invoices', 'report_invoices.id', '=', 'invoice_items.invoice_id')
             ->leftJoin('products', 'products.id', '=', 'invoice_items.product_id');
         $this->applyInvoiceFilters($invoiceItemTotalsQuery, $request, $fromDate, $toDate, $businessId, 'report_invoices');
+        $this->applyItemFilters($invoiceItemTotalsQuery, $request);
         $invoiceItemTotalsQuery
             ->selectRaw('invoice_items.invoice_id')
             ->selectRaw('COALESCE(SUM(invoice_items.qty * COALESCE(invoice_items.unit_price, invoice_items.rate, 0)), 0) as item_selling_total')
@@ -326,7 +447,13 @@ class SalesReportController extends Controller
 
         $salesTableQuery = Invoice::query()
             ->select('invoices.*')
-            ->with(['branch', 'dealer', 'items'])
+            ->with([
+                'branch',
+                'dealer',
+                'items' => function ($query) use ($request): void {
+                    $this->applyItemFilters($query, $request);
+                },
+            ])
             ->leftJoinSub($invoiceItemTotalsQuery, 'item_totals', fn ($join) => $join->on('item_totals.invoice_id', '=', 'invoices.id'))
             ->selectRaw('COALESCE(item_totals.item_selling_total, 0) as item_selling_total')
             ->selectRaw('COALESCE(item_totals.item_discount_total, 0) as item_discount_total')
@@ -349,6 +476,7 @@ class SalesReportController extends Controller
             'to_date' => $toDate->format('Y-m-d'),
             'branch_id' => $isBranchRestricted ? $activeBranchId : ($request->filled('branch_id') ? (int) $request->branch_id : null),
         ]);
+        $tallyProfitAndLoss = $this->accountingService->tallyProfitAndLoss($statementSummary['profit_and_loss'] ?? []);
 
         $profitTransform = function ($invoice) {
             $purchaseCost = (float) ($invoice->purchase_cost_total ?? 0);
@@ -374,6 +502,8 @@ class SalesReportController extends Controller
             ->where('customer_state', '!=', '');
         if ($isBranchRestricted && $activeBranchId) {
             $statesQuery->where('branch_id', $activeBranchId);
+        } elseif ($request->filled('branch_id')) {
+            $statesQuery->where('branch_id', (int) $request->branch_id);
         }
         $states = $statesQuery
             ->distinct()
@@ -386,11 +516,34 @@ class SalesReportController extends Controller
             ->where('payment_mode', '!=', '');
         if ($isBranchRestricted && $activeBranchId) {
             $paymentModesQuery->where('branch_id', $activeBranchId);
+        } elseif ($request->filled('branch_id')) {
+            $paymentModesQuery->where('branch_id', (int) $request->branch_id);
         }
         $paymentModes = $paymentModesQuery
             ->distinct()
             ->orderBy('payment_mode')
-            ->pluck('payment_mode');
+            ->pluck('payment_mode')
+            ->map(fn ($mode) => strtoupper((string) $mode))
+            ->unique()
+            ->sort()
+            ->values();
+
+        $collectionModes = InvoicePayment::query()
+            ->where('business_id', $businessId)
+            ->whereHas('invoice', fn ($query) => $query->where('business_id', $businessId))
+            ->when($isBranchRestricted && $activeBranchId, fn ($query) => $query->where('branch_id', $activeBranchId))
+            ->when(! $isBranchRestricted && $request->filled('branch_id'), fn ($query) => $query->where('branch_id', (int) $request->branch_id))
+            ->whereNotNull('payment_mode')
+            ->where('payment_mode', '!=', '')
+            ->distinct()
+            ->orderBy('payment_mode')
+            ->pluck('payment_mode')
+            ->map(fn ($mode) => strtoupper((string) $mode))
+            ->merge($paymentModes->map(fn ($mode) => strtoupper((string) $mode)))
+            ->reject(fn ($mode) => $mode === 'CREDIT' || $mode === '')
+            ->unique()
+            ->sort()
+            ->values();
 
         $marketersQuery = Invoice::query()
             ->where('business_id', $businessId)
@@ -398,6 +551,8 @@ class SalesReportController extends Controller
             ->where('marketer_id', '!=', '');
         if ($isBranchRestricted && $activeBranchId) {
             $marketersQuery->where('branch_id', $activeBranchId);
+        } elseif ($request->filled('branch_id')) {
+            $marketersQuery->where('branch_id', (int) $request->branch_id);
         }
         $marketers = $marketersQuery
             ->distinct()
@@ -425,7 +580,12 @@ class SalesReportController extends Controller
             'itemSummary' => $itemSummary,
             'amcSummary' => $amcSummary,
             'statementSummary' => $statementSummary,
+            'tallyProfitAndLoss' => $tallyProfitAndLoss,
+            'tallySalesSummary' => $tallySalesSummary,
             'paymentModeCollection' => $paymentModeCollection,
+            'paymentMethodCollection' => $paymentMethodCollection,
+            'monthWiseCollection' => $monthWiseCollection,
+            'productWiseCollection' => $productWiseCollection,
             'stateWiseCollection' => $stateWiseCollection,
             'branchWiseCollection' => $branchWiseCollection,
             'dealerWiseCollection' => $dealerWiseCollection,
@@ -433,6 +593,7 @@ class SalesReportController extends Controller
             'salesTable' => $salesTable,
             'states' => $states,
             'paymentModes' => $paymentModes,
+            'collectionModes' => $collectionModes,
             'marketers' => $marketers,
             'products' => $products,
             'branches' => $branches,
@@ -442,7 +603,9 @@ class SalesReportController extends Controller
             'filters' => [
                 'from_date' => $fromDate->toDateString(),
                 'to_date' => $toDate->toDateString(),
+                'month' => $reportMonth,
                 'payment_mode' => $request->input('payment_mode'),
+                'collection_mode' => $request->input('collection_mode'),
                 'state' => $request->input('state'),
                 'payment_status' => $request->input('payment_status'),
                 'status' => $request->input('status'),
@@ -454,8 +617,121 @@ class SalesReportController extends Controller
                 'item_type' => $request->input('item_type', $request->input('product_type')),
                 'branch_id' => $isBranchRestricted ? $activeBranchId : $request->input('branch_id'),
                 'search' => $request->input('search'),
+                'report_view' => $request->input('report_view') === 'tally' ? 'tally' : 'standard',
             ],
         ];
+    }
+
+    /**
+     * @return array{0: Carbon, 1: Carbon, 2: ?string}
+     */
+    protected function resolveDateRange(Request $request): array
+    {
+        $validated = Validator::make($request->only(['from_date', 'to_date', 'month']), [
+            'from_date' => ['nullable', 'date_format:Y-m-d'],
+            'to_date' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:from_date'],
+            'month' => ['nullable', 'date_format:Y-m'],
+        ], [
+            'to_date.after_or_equal' => 'The To Date must be on or after the From Date.',
+        ])->validate();
+
+        $reportMonth = $validated['month'] ?? null;
+        if ($reportMonth) {
+            $month = Carbon::createFromFormat('Y-m', $reportMonth);
+
+            return [$month->copy()->startOfMonth(), $month->copy()->endOfMonth(), $reportMonth];
+        }
+
+        $fromDate = filled($validated['from_date'] ?? null)
+            ? Carbon::createFromFormat('Y-m-d', $validated['from_date'])->startOfDay()
+            : (filled($validated['to_date'] ?? null)
+                ? Carbon::createFromFormat('Y-m-d', $validated['to_date'])->startOfMonth()
+                : now()->startOfMonth()->startOfDay());
+        $toDate = filled($validated['to_date'] ?? null)
+            ? Carbon::createFromFormat('Y-m-d', $validated['to_date'])->endOfDay()
+            : (filled($validated['from_date'] ?? null)
+                ? Carbon::createFromFormat('Y-m-d', $validated['from_date'])->endOfMonth()
+                : now()->endOfMonth()->endOfDay());
+
+        return [$fromDate, $toDate, null];
+    }
+
+    protected function paymentMethodCollection(
+        Request $request,
+        Carbon $fromDate,
+        Carbon $toDate,
+        int $businessId,
+    ): Collection {
+        $modeExpression = "UPPER(COALESCE(NULLIF(invoice_payments.payment_mode, ''), 'OTHER'))";
+        $paymentsQuery = InvoicePayment::query()
+            ->join('invoices', 'invoices.id', '=', 'invoice_payments.invoice_id')
+            ->where('invoice_payments.business_id', $businessId);
+        $this->applyInvoiceFilters($paymentsQuery, $request, $fromDate, $toDate, $businessId);
+        if ($request->filled('collection_mode')) {
+            $paymentsQuery->whereRaw(
+                'UPPER(invoice_payments.payment_mode) = ?',
+                [strtoupper(trim((string) $request->collection_mode))],
+            );
+        }
+
+        $paymentRows = $paymentsQuery
+            ->selectRaw("{$modeExpression} as payment_mode")
+            ->selectRaw('COUNT(DISTINCT invoice_payments.invoice_id) as invoice_count')
+            ->selectRaw('COUNT(invoice_payments.id) as payment_count')
+            ->selectRaw('COALESCE(SUM(invoice_payments.amount), 0) as collected_amount')
+            ->selectRaw('MAX(invoice_payments.payment_date) as last_payment_date')
+            ->groupByRaw($modeExpression)
+            ->get();
+
+        // Older invoices can have paid_amount populated without a corresponding
+        // invoice_payments row. Include those once, using their saved mode.
+        $legacyModeExpression = "CASE WHEN UPPER(COALESCE(invoices.payment_mode, '')) IN ('', 'CREDIT') THEN 'UNSPECIFIED' ELSE UPPER(invoices.payment_mode) END";
+        $legacyQuery = Invoice::query();
+        $this->applyInvoiceFilters($legacyQuery, $request, $fromDate, $toDate, $businessId);
+        $legacyRows = $legacyQuery
+            ->where('invoices.paid_amount', '>', 0)
+            ->whereNotExists(function ($query): void {
+                $query->selectRaw('1')
+                    ->from('invoice_payments as report_payment_rows')
+                    ->whereColumn('report_payment_rows.invoice_id', 'invoices.id');
+            })
+            ->when($request->filled('collection_mode'), function ($query) use ($request): void {
+                $query->whereRaw(
+                    'UPPER(invoices.payment_mode) = ?',
+                    [strtoupper(trim((string) $request->collection_mode))],
+                );
+            })
+            ->selectRaw("{$legacyModeExpression} as payment_mode")
+            ->selectRaw('COUNT(*) as invoice_count')
+            ->selectRaw('COUNT(*) as payment_count')
+            ->selectRaw('COALESCE(SUM(invoices.paid_amount), 0) as collected_amount')
+            ->selectRaw('MAX(invoices.document_date) as last_payment_date')
+            ->groupByRaw($legacyModeExpression)
+            ->get();
+
+        return $paymentRows
+            ->concat($legacyRows)
+            ->groupBy('payment_mode')
+            ->map(function (Collection $rows, string $mode): object {
+                return (object) [
+                    'payment_mode' => $mode,
+                    'invoice_count' => (int) $rows->sum('invoice_count'),
+                    'payment_count' => (int) $rows->sum('payment_count'),
+                    'collected_amount' => round((float) $rows->sum('collected_amount'), 2),
+                    'last_payment_date' => $rows->max('last_payment_date'),
+                ];
+            })
+            ->sortByDesc('collected_amount')
+            ->values();
+    }
+
+    protected function monthExpression(string $column): string
+    {
+        return match (DB::connection()->getDriverName()) {
+            'sqlite' => "strftime('%Y-%m', {$column})",
+            'pgsql' => "TO_CHAR({$column}, 'YYYY-MM')",
+            default => "DATE_FORMAT({$column}, '%Y-%m')",
+        };
     }
 
     protected function invoiceBilledChargesTotal(object $invoice): float
@@ -475,6 +751,7 @@ class SalesReportController extends Controller
     {
         $query
             ->where("{$table}.business_id", $businessId)
+            ->whereNull("{$table}.deleted_at")
             ->whereBetween("{$table}.document_date", [
                 $fromDate->toDateString(),
                 $toDate->toDateString(),
@@ -489,7 +766,30 @@ class SalesReportController extends Controller
         }
 
         if ($request->filled('payment_mode')) {
-            $query->where("{$table}.payment_mode", $request->payment_mode);
+            $query->whereRaw(
+                "UPPER({$table}.payment_mode) = ?",
+                [strtoupper(trim((string) $request->payment_mode))],
+            );
+        }
+
+        if ($request->filled('collection_mode')) {
+            $collectionMode = strtoupper(trim((string) $request->collection_mode));
+            $query->where(function ($collectionQuery) use ($table, $collectionMode): void {
+                $collectionQuery->whereExists(function ($paymentQuery) use ($table, $collectionMode): void {
+                    $paymentQuery->selectRaw('1')
+                        ->from('invoice_payments as sales_report_payments')
+                        ->whereColumn('sales_report_payments.invoice_id', "{$table}.id")
+                        ->whereRaw('UPPER(sales_report_payments.payment_mode) = ?', [$collectionMode]);
+                })->orWhere(function ($legacyQuery) use ($table, $collectionMode): void {
+                    $legacyQuery->where("{$table}.paid_amount", '>', 0)
+                        ->whereRaw("UPPER({$table}.payment_mode) = ?", [$collectionMode])
+                        ->whereNotExists(function ($paymentQuery) use ($table): void {
+                            $paymentQuery->selectRaw('1')
+                                ->from('invoice_payments as sales_report_existing_payments')
+                                ->whereColumn('sales_report_existing_payments.invoice_id', "{$table}.id");
+                        });
+                });
+            });
         }
 
         if ($request->filled('state')) {
@@ -497,11 +797,11 @@ class SalesReportController extends Controller
         }
 
         if ($request->filled('payment_status')) {
-            $query->where("{$table}.payment_status", $request->payment_status);
+            $query->whereRaw("LOWER({$table}.payment_status) = ?", [strtolower((string) $request->payment_status)]);
         }
 
         if ($request->filled('status')) {
-            $query->where("{$table}.status", $request->status);
+            $query->whereRaw("LOWER({$table}.status) = ?", [strtolower((string) $request->status)]);
         }
 
         if ($request->filled('marketer_id')) {
@@ -513,12 +813,17 @@ class SalesReportController extends Controller
         }
 
         if ($request->filled('invoice_type')) {
-            $query->where("{$table}.invoice_format", $request->invoice_type);
+            $query->whereRaw("LOWER({$table}.invoice_format) = ?", [strtolower((string) $request->invoice_type)]);
         }
 
-        $itemType = $request->input('item_type', $request->input('product_type'));
+        $itemType = strtolower((string) $request->input('item_type', $request->input('product_type', '')));
         if (in_array($itemType, ['domestic', 'professional'], true)) {
-            $query->where("{$table}.invoice_format", $itemType);
+            $query->whereExists(function ($itemQuery) use ($table, $itemType): void {
+                $itemQuery->selectRaw('1')
+                    ->from('invoice_items as sales_report_type_items')
+                    ->whereColumn('sales_report_type_items.invoice_id', "{$table}.id")
+                    ->whereRaw('LOWER(sales_report_type_items.product_type) = ?', [$itemType]);
+            });
         }
 
         if ($request->filled('customer_type')) {
@@ -554,8 +859,30 @@ class SalesReportController extends Controller
                     ->orWhere("{$table}.customer_phone", 'like', "%{$search}%")
                     ->orWhere("{$table}.customer_email", 'like', "%{$search}%")
                     ->orWhere("{$table}.marketer_id", 'like', "%{$search}%")
-                    ->orWhere("{$table}.lead_source", 'like', "%{$search}%");
+                    ->orWhere("{$table}.lead_source", 'like', "%{$search}%")
+                    ->orWhereExists(function ($itemQuery) use ($search, $table): void {
+                        $itemQuery->selectRaw('1')
+                            ->from('invoice_items as sales_report_search_items')
+                            ->whereColumn('sales_report_search_items.invoice_id', "{$table}.id")
+                            ->where(function ($searchQuery) use ($search): void {
+                                $searchQuery->where('sales_report_search_items.item_name', 'like', "%{$search}%")
+                                    ->orWhere('sales_report_search_items.model_number', 'like', "%{$search}%")
+                                    ->orWhere('sales_report_search_items.hsn_code', 'like', "%{$search}%");
+                            });
+                    });
             });
+        }
+    }
+
+    protected function applyItemFilters($query, Request $request): void
+    {
+        if ($request->filled('product_id')) {
+            $query->where('invoice_items.product_id', (int) $request->product_id);
+        }
+
+        $itemType = strtolower((string) $request->input('item_type', $request->input('product_type', '')));
+        if (in_array($itemType, ['domestic', 'professional'], true)) {
+            $query->whereRaw('LOWER(invoice_items.product_type) = ?', [$itemType]);
         }
     }
 

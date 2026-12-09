@@ -16,6 +16,12 @@
     $money = fn ($value) => $currencySymbol . ' ' . number_format((float) $value, 2);
     $balanceSheet = $statementSummary['balance_sheet'];
     $profitAndLoss = $statementSummary['profit_and_loss'];
+    $tallySalesBase = (float) ($tallyProfitAndLoss['sales_base'] ?? 0);
+    $tallyPercent = fn ($amount) => $tallySalesBase > 0 ? round(((float) $amount / $tallySalesBase) * 100, 2) : 0;
+    $tallyHorizontalTotal = max(
+        abs((float) ($tallyProfitAndLoss['total_income'] ?? 0)),
+        abs((float) ($tallyProfitAndLoss['total_expense'] ?? 0)),
+    );
     $badgeClass = fn ($type) => match ($type) {
         'asset' => 'info',
         'liability' => 'warning',
@@ -393,75 +399,116 @@
       </div>
     </div>
 
-    <div class="col-xl-6">
+    <div class="col-12">
       <div class="card h-100">
-        <div class="card-header border-bottom">
-          <h5 class="card-title mb-0">Profit & Loss Statement</h5>
+        <div class="card-header border-bottom d-flex flex-column flex-lg-row justify-content-between gap-2">
+          <div>
+            <h5 class="card-title mb-0">Profit &amp; Loss A/c — Tally Style</h5>
+            <div class="small text-muted mt-1">Trading Account and Income Statement from posted accounting ledgers.</div>
+          </div>
+          <ul class="nav nav-pills" role="tablist">
+            <li class="nav-item" role="presentation">
+              <button class="nav-link active" data-bs-toggle="tab" data-bs-target="#accounting-horizontal-pnl" type="button" role="tab">Horizontal</button>
+            </li>
+            <li class="nav-item" role="presentation">
+              <button class="nav-link" data-bs-toggle="tab" data-bs-target="#accounting-vertical-pnl" type="button" role="tab">Vertical</button>
+            </li>
+          </ul>
         </div>
         <div class="card-body">
-          <div class="row g-3">
-            <div class="col-md-6">
-              <h6 class="mb-2 text-success">Income Accounts</h6>
+          <div class="tab-content p-0">
+            <div class="tab-pane fade show active" id="accounting-horizontal-pnl" role="tabpanel">
               <div class="table-responsive">
-                <table class="table table-sm align-middle mb-0">
+                <table class="table table-bordered align-top mb-0">
                   <thead>
                     <tr>
-                      <th>Account</th>
-                      <th class="text-end">Balance</th>
+                      <th style="width: 40%">Particulars</th><th class="text-end" style="width: 10%">Amount</th>
+                      <th style="width: 40%">Particulars</th><th class="text-end" style="width: 10%">Amount</th>
                     </tr>
                   </thead>
                   <tbody>
-                    @forelse ($profitAndLoss['income_accounts'] as $account)
-                      <tr>
-                        <td>{{ $account->name }}</td>
-                        <td class="text-end">{{ $money($account->balance) }}</td>
-                      </tr>
-                    @empty
-                      <tr>
-                        <td colspan="2" class="text-center text-muted">No income balances found.</td>
-                      </tr>
-                    @endforelse
+                    <tr>
+                      <td colspan="2" class="p-0">
+                        <table class="table table-sm table-borderless mb-0">
+                          <tbody>
+                            <tr class="table-light"><td colspan="2" class="fw-semibold">Direct Expenses</td></tr>
+                            @forelse ($tallyProfitAndLoss['direct_expense_accounts'] as $account)
+                              <tr><td class="ps-4">{{ $account->name }}</td><td class="text-end">{{ $money($account->balance) }}</td></tr>
+                            @empty
+                              <tr><td class="ps-4 text-muted">No direct expense postings</td><td></td></tr>
+                            @endforelse
+                            <tr class="table-light"><td colspan="2" class="fw-semibold">Indirect Expenses</td></tr>
+                            @forelse ($tallyProfitAndLoss['indirect_expense_accounts'] as $account)
+                              <tr><td class="ps-4">{{ $account->name }}</td><td class="text-end">{{ $money($account->balance) }}</td></tr>
+                            @empty
+                              <tr><td class="ps-4 text-muted">No indirect expense postings</td><td></td></tr>
+                            @endforelse
+                            @if ($tallyProfitAndLoss['net_profit'] >= 0)
+                              <tr class="fw-semibold text-success border-top"><td>Nett Profit</td><td class="text-end">{{ $money($tallyProfitAndLoss['net_profit']) }}</td></tr>
+                            @endif
+                          </tbody>
+                        </table>
+                      </td>
+                      <td colspan="2" class="p-0">
+                        <table class="table table-sm table-borderless mb-0">
+                          <tbody>
+                            <tr class="table-light"><td colspan="2" class="fw-semibold">Direct Incomes</td></tr>
+                            @forelse ($tallyProfitAndLoss['direct_income_accounts'] as $account)
+                              <tr><td class="ps-4">{{ $account->name }}</td><td class="text-end">{{ $money($account->balance) }}</td></tr>
+                            @empty
+                              <tr><td class="ps-4 text-muted">No direct income postings</td><td></td></tr>
+                            @endforelse
+                            <tr class="table-light"><td colspan="2" class="fw-semibold">Indirect Incomes</td></tr>
+                            @forelse ($tallyProfitAndLoss['indirect_income_accounts'] as $account)
+                              <tr><td class="ps-4">{{ $account->name }}</td><td class="text-end">{{ $money($account->balance) }}</td></tr>
+                            @empty
+                              <tr><td class="ps-4 text-muted">No indirect income postings</td><td></td></tr>
+                            @endforelse
+                            @if ($tallyProfitAndLoss['net_profit'] < 0)
+                              <tr class="fw-semibold text-danger border-top"><td>Nett Loss</td><td class="text-end">{{ $money(abs($tallyProfitAndLoss['net_profit'])) }}</td></tr>
+                            @endif
+                          </tbody>
+                        </table>
+                      </td>
+                    </tr>
                   </tbody>
+                  <tfoot class="table-light fw-semibold">
+                    <tr>
+                      <td>Total</td><td class="text-end">{{ $money($tallyHorizontalTotal) }}</td>
+                      <td>Total</td><td class="text-end">{{ $money($tallyHorizontalTotal) }}</td>
+                    </tr>
+                  </tfoot>
                 </table>
               </div>
             </div>
-            <div class="col-md-6">
-              <h6 class="mb-2 text-danger">Expense Accounts</h6>
+
+            <div class="tab-pane fade" id="accounting-vertical-pnl" role="tabpanel">
               <div class="table-responsive">
-                <table class="table table-sm align-middle mb-0">
+                <table class="table table-hover align-middle mb-0">
                   <thead>
-                    <tr>
-                      <th>Account</th>
-                      <th class="text-end">Balance</th>
-                    </tr>
+                    <tr><th>Particulars</th><th class="text-end">Amount</th><th class="text-end">% of Sales</th></tr>
                   </thead>
                   <tbody>
-                    @forelse ($profitAndLoss['expense_accounts'] as $account)
-                      <tr>
-                        <td>{{ $account->name }}</td>
-                        <td class="text-end">{{ $money($account->balance) }}</td>
-                      </tr>
+                    <tr class="table-light"><td colspan="3" class="fw-semibold">Trading Account</td></tr>
+                    @forelse ($tallyProfitAndLoss['direct_income_accounts'] as $account)
+                      <tr><td class="ps-4">{{ $account->name }}</td><td class="text-end">{{ $money($account->balance) }}</td><td class="text-end">{{ number_format($tallyPercent($account->balance), 2) }}%</td></tr>
                     @empty
-                      <tr>
-                        <td colspan="2" class="text-center text-muted">No expense balances found.</td>
-                      </tr>
+                      <tr><td class="ps-4 text-muted">No direct income postings</td><td></td><td></td></tr>
                     @endforelse
+                    @foreach ($tallyProfitAndLoss['direct_expense_accounts'] as $account)
+                      <tr><td class="ps-4">Less: {{ $account->name }}</td><td class="text-end text-danger">{{ $money($account->balance) }}</td><td class="text-end">{{ number_format($tallyPercent($account->balance), 2) }}%</td></tr>
+                    @endforeach
+                    <tr class="fw-semibold border-top"><td>{{ $tallyProfitAndLoss['gross_result_label'] }}</td><td class="text-end">{{ $money(abs($tallyProfitAndLoss['gross_profit'])) }}</td><td class="text-end">{{ number_format(abs((float) $tallyProfitAndLoss['gross_profit_percent']), 2) }}%</td></tr>
+                    <tr class="table-light"><td colspan="3" class="fw-semibold">Income Statement</td></tr>
+                    @foreach ($tallyProfitAndLoss['indirect_income_accounts'] as $account)
+                      <tr><td class="ps-4">Add: {{ $account->name }}</td><td class="text-end text-success">{{ $money($account->balance) }}</td><td class="text-end">{{ number_format($tallyPercent($account->balance), 2) }}%</td></tr>
+                    @endforeach
+                    @foreach ($tallyProfitAndLoss['indirect_expense_accounts'] as $account)
+                      <tr><td class="ps-4">Less: {{ $account->name }}</td><td class="text-end text-danger">{{ $money($account->balance) }}</td><td class="text-end">{{ number_format($tallyPercent($account->balance), 2) }}%</td></tr>
+                    @endforeach
+                    <tr class="table-primary fw-semibold"><td>{{ $tallyProfitAndLoss['result_label'] }}</td><td class="text-end">{{ $money(abs($tallyProfitAndLoss['net_profit'])) }}</td><td class="text-end">{{ number_format(abs((float) $tallyProfitAndLoss['net_profit_percent']), 2) }}%</td></tr>
                   </tbody>
                 </table>
-              </div>
-            </div>
-            <div class="col-12 border-top pt-3">
-              <div class="d-flex justify-content-between">
-                <span class="fw-semibold">Total Income</span>
-                <span class="text-success">{{ $money($profitAndLoss['total_income']) }}</span>
-              </div>
-              <div class="d-flex justify-content-between mt-1">
-                <span class="fw-semibold">Total Expense</span>
-                <span class="text-danger">{{ $money($profitAndLoss['total_expense']) }}</span>
-              </div>
-              <div class="d-flex justify-content-between mt-2">
-                <span class="fw-semibold">{{ $profitAndLoss['result_label'] }}</span>
-                <span class="{{ $profitAndLoss['net_profit'] >= 0 ? 'text-success' : 'text-danger' }}">{{ $money($profitAndLoss['net_profit']) }}</span>
               </div>
             </div>
           </div>

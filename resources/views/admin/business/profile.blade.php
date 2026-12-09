@@ -370,6 +370,18 @@
                   <hr>
                   <h5 class="mb-1">E-Way Bill Integration</h5>
                   <p class="text-muted mb-3">Credentials are encrypted at rest and are never shown again after saving.</p>
+                  @if (empty($ewayConfigurationIssues))
+                    <div class="alert alert-success mb-3">Saved E-Way Bill settings are complete. Use the connection test below before generating a live bill.</div>
+                  @else
+                    <div class="alert alert-warning mb-3">
+                      <div class="fw-semibold mb-1">Configuration needs attention:</div>
+                      <ul class="mb-0 ps-3">
+                        @foreach ($ewayConfigurationIssues as $issue)
+                          <li>{{ $issue }}</li>
+                        @endforeach
+                      </ul>
+                    </div>
+                  @endif
                 </div>
 
                 <div class="col-md-3 d-flex align-items-end">
@@ -422,6 +434,13 @@
                   <label class="form-label">Timeout (seconds)</label>
                   <input type="number" name="eway_timeout" min="5" max="120" class="form-control"
                     value="{{ old('eway_timeout', $business->eway_timeout ?: 30) }}">
+                </div>
+                <div class="col-12">
+                  <button type="submit" class="btn btn-label-info"
+                    formaction="{{ route('admin.business.profile.eway-test') }}" formmethod="POST" formnovalidate>
+                    Test Saved API Connection
+                  </button>
+                  <div class="form-text">Runs a non-generating OPTIONS request against the saved generate endpoint.</div>
                 </div>
               </div>
             </div>

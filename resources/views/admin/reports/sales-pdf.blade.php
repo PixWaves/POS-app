@@ -44,6 +44,10 @@
       font-weight: 700;
       margin: 10px 0 6px;
     }
+
+    .page-break {
+      page-break-before: always;
+    }
   </style>
 </head>
 
@@ -51,6 +55,8 @@
   @php
     $currencySymbol = auth()->user()->business?->currency_symbol ?: html_entity_decode('&#8377;', ENT_QUOTES, 'UTF-8');
     $money = fn ($value) => $currencySymbol . ' ' . \App\Support\MoneyFormat::display($value);
+    $salesBase = (float) ($tallyProfitAndLoss['sales_base'] ?? 0);
+    $accountPercent = fn ($amount) => $salesBase > 0 ? round(((float) $amount / $salesBase) * 100, 2) : 0;
   @endphp
 
   <div class="title">Sales Report</div>
@@ -71,6 +77,14 @@
       <td>{{ $filters['state'] ?: 'All' }}</td>
       <th>Payment Status</th>
       <td>{{ $filters['payment_status'] ?: 'All' }}</td>
+    </tr>
+    <tr>
+      <th>Month</th>
+      <td>{{ $filters['month'] ?: 'Date range' }}</td>
+      <th>Collected Via</th>
+      <td>{{ $filters['collection_mode'] ?: 'All' }}</td>
+      <th>Product / Item Type</th>
+      <td>{{ optional($products->firstWhere('id', (int) $filters['product_id']))->name ?: 'All Products' }} / {{ ucfirst($filters['item_type'] ?: 'All') }}</td>
     </tr>
   </table>
 
@@ -151,7 +165,174 @@
     </tbody>
   </table>
 
-  <div class="section-title">Invoice Wise Sales</div>
+  <div class="section-title">Tally-Style Monthly Sales Register</div>
+  <table>
+    <thead>
+      <tr>
+        <th>Month</th>
+        <th>Vouchers</th>
+        <th>Transaction Value</th>
+        <th>Gross Revenue</th>
+        <th>Tax</th>
+        <th>Cost</th>
+        <th>Gross Profit</th>
+        <th>GP %</th>
+        <th>Collected</th>
+        <th>Outstanding</th>
+      </tr>
+    </thead>
+    <tbody>
+      @forelse ($monthWiseCollection as $row)
+        <tr>
+          <td>{{ \Carbon\Carbon::createFromFormat('Y-m', $row->month_key)->format('M Y') }}</td>
+          <td class="right">{{ number_format((int) $row->invoice_count) }}</td>
+          <td class="right">{{ $money($row->sales_amount) }}</td>
+          <td class="right">{{ $money($row->gross_revenue_amount) }}</td>
+          <td class="right">{{ $money($row->tax_amount) }}</td>
+          <td class="right">{{ $money($row->purchase_cost) }}</td>
+          <td class="right">{{ $money($row->profit_amount) }}</td>
+          <td class="right">{{ number_format((float) $row->profit_percent, 2) }}%</td>
+          <td class="right">{{ $money($row->collected_amount) }}</td>
+          <td class="right">{{ $money($row->pending_amount) }}</td>
+        </tr>
+      @empty
+        <tr><td colspan="10">No month-wise sales found.</td></tr>
+      @endforelse
+    </tbody>
+    <tfoot>
+      <tr>
+        <th>Grand Total</th>
+        <th class="right">{{ number_format((int) ($tallySalesSummary->invoice_count ?? 0)) }}</th>
+        <th class="right">{{ $money($tallySalesSummary->transaction_value ?? 0) }}</th>
+        <th class="right">{{ $money($tallySalesSummary->gross_revenue ?? 0) }}</th>
+        <th class="right">{{ $money($tallySalesSummary->tax_amount ?? 0) }}</th>
+        <th class="right">{{ $money($tallySalesSummary->purchase_cost ?? 0) }}</th>
+        <th class="right">{{ $money($tallySalesSummary->gross_profit ?? 0) }}</th>
+        <th class="right">{{ number_format((float) ($tallySalesSummary->gross_profit_percent ?? 0), 2) }}%</th>
+        <th class="right">{{ $money($tallySalesSummary->collected_amount ?? 0) }}</th>
+        <th class="right">{{ $money($tallySalesSummary->pending_amount ?? 0) }}</th>
+      </tr>
+    </tfoot>
+  </table>
+
+  <div class="section-title">Tally-Style Profit &amp; Loss A/c</div>
+  <table>
+    <thead>
+      <tr>
+        <th>Particulars</th>
+        <th>Amount</th>
+        <th>% of Sales</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr><th colspan="3">Trading Account</th></tr>
+      @forelse ($tallyProfitAndLoss['direct_income_accounts'] as $account)
+        <tr>
+          <td>{{ $account->name }}</td>
+          <td class="right">{{ $money($account->balance) }}</td>
+          <td class="right">{{ number_format($accountPercent($account->balance), 2) }}%</td>
+        </tr>
+      @empty
+        <tr><td colspan="3">No direct income postings.</td></tr>
+      @endforelse
+      @foreach ($tallyProfitAndLoss['direct_expense_accounts'] as $account)
+        <tr>
+          <td>Less: {{ $account->name }}</td>
+          <td class="right">{{ $money($account->balance) }}</td>
+          <td class="right">{{ number_format($accountPercent($account->balance), 2) }}%</td>
+        </tr>
+      @endforeach
+      <tr>
+        <th>{{ $tallyProfitAndLoss['gross_result_label'] }}</th>
+        <th class="right">{{ $money(abs($tallyProfitAndLoss['gross_profit'])) }}</th>
+        <th class="right">{{ number_format(abs((float) $tallyProfitAndLoss['gross_profit_percent']), 2) }}%</th>
+      </tr>
+      <tr><th colspan="3">Income Statement</th></tr>
+      @foreach ($tallyProfitAndLoss['indirect_income_accounts'] as $account)
+        <tr>
+          <td>Add: {{ $account->name }}</td>
+          <td class="right">{{ $money($account->balance) }}</td>
+          <td class="right">{{ number_format($accountPercent($account->balance), 2) }}%</td>
+        </tr>
+      @endforeach
+      @foreach ($tallyProfitAndLoss['indirect_expense_accounts'] as $account)
+        <tr>
+          <td>Less: {{ $account->name }}</td>
+          <td class="right">{{ $money($account->balance) }}</td>
+          <td class="right">{{ number_format($accountPercent($account->balance), 2) }}%</td>
+        </tr>
+      @endforeach
+      <tr>
+        <th>{{ $tallyProfitAndLoss['result_label'] }}</th>
+        <th class="right">{{ $money(abs($tallyProfitAndLoss['net_profit'])) }}</th>
+        <th class="right">{{ number_format(abs((float) $tallyProfitAndLoss['net_profit_percent']), 2) }}%</th>
+      </tr>
+    </tbody>
+  </table>
+
+  <div class="section-title">Payment Method Collections</div>
+  <table>
+    <thead>
+      <tr>
+        <th>Method</th>
+        <th>Invoices</th>
+        <th>Receipts</th>
+        <th>Collected</th>
+        <th>Last Collection</th>
+      </tr>
+    </thead>
+    <tbody>
+      @forelse ($paymentMethodCollection as $row)
+        <tr>
+          <td>{{ str_replace('_', ' ', $row->payment_mode) }}</td>
+          <td class="right">{{ number_format((int) $row->invoice_count) }}</td>
+          <td class="right">{{ number_format((int) $row->payment_count) }}</td>
+          <td class="right">{{ $money($row->collected_amount) }}</td>
+          <td>{{ $row->last_payment_date ? \Carbon\Carbon::parse($row->last_payment_date)->format('d-m-Y') : '-' }}</td>
+        </tr>
+      @empty
+        <tr><td colspan="5">No payment collections found.</td></tr>
+      @endforelse
+    </tbody>
+  </table>
+
+  <div class="section-title">Product Wise Sales</div>
+  <table>
+    <thead>
+      <tr>
+        <th>Product</th>
+        <th>Type</th>
+        <th>Invoices</th>
+        <th>Qty</th>
+        <th>Gross</th>
+        <th>Discount</th>
+        <th>Tax</th>
+        <th>Sales</th>
+        <th>Cost</th>
+        <th>Profit</th>
+      </tr>
+    </thead>
+    <tbody>
+      @forelse ($productWiseCollection as $row)
+        <tr>
+          <td>{{ $row->product_name }}{{ $row->model_number ? ' / '.$row->model_number : '' }}</td>
+          <td>{{ ucfirst((string) $row->product_type) }}</td>
+          <td class="right">{{ number_format((int) $row->invoice_count) }}</td>
+          <td class="right">{{ rtrim(rtrim(number_format((float) $row->quantity_sold, 3, '.', ''), '0'), '.') }}</td>
+          <td class="right">{{ $money($row->gross_sales_amount) }}</td>
+          <td class="right">{{ $money($row->discount_amount) }}</td>
+          <td class="right">{{ $money($row->tax_amount) }}</td>
+          <td class="right">{{ $money($row->sales_amount) }}</td>
+          <td class="right">{{ $money($row->purchase_cost) }}</td>
+          <td class="right">{{ $money($row->profit_amount) }}</td>
+        </tr>
+      @empty
+        <tr><td colspan="10">No product sales found.</td></tr>
+      @endforelse
+    </tbody>
+  </table>
+
+  <div class="section-title page-break">Invoice Wise Sales</div>
   <table>
     <thead>
       <tr>

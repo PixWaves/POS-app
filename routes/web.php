@@ -242,6 +242,8 @@ Route::prefix('admin')
         Route::resource('term-conditions', TermConditionController::class)->except(['show']);
         Route::get('/business/profile', [BusinessProfileController::class, 'edit'])->name('business.profile');
         Route::post('/business/profile', [BusinessProfileController::class, 'update'])->name('business.profile.update');
+        Route::post('/business/profile/eway-test', [BusinessProfileController::class, 'testEwayConnection'])
+            ->name('business.profile.eway-test');
 
         Route::get('/customers/export/{format}', [CustomerController::class, 'export'])
             ->whereIn('format', ['xlsx', 'csv'])

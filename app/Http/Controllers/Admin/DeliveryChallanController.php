@@ -276,7 +276,7 @@ class DeliveryChallanController extends Controller
         abort_unless($this->canManage(), 403);
 
         $validated = $request->validate([
-            'eway_bill_no' => ['required', 'digits:12'],
+            'eway_bill_no' => ['required', 'regex:/^(?:\d{12}|\d{14})$/'],
             'eway_generated_at' => ['nullable', 'date'],
             'eway_valid_until' => ['nullable', 'date', 'after:eway_generated_at'],
         ]);

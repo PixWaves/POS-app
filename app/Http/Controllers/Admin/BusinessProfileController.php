@@ -4,8 +4,12 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\UpdateBusinessProfileRequest;
+use App\Services\EwayBillService;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
+use RuntimeException;
+use Throwable;
 
 class BusinessProfileController extends Controller
 {
@@ -15,7 +19,29 @@ class BusinessProfileController extends Controller
 
         abort_if(! $business, 404, 'Business not found.');
 
-        return view('admin.business.profile', compact('business'));
+        return view('admin.business.profile', [
+            'business' => $business,
+            'ewayConfigurationIssues' => app(EwayBillService::class)->configurationIssues($business),
+        ]);
+    }
+
+    public function testEwayConnection(EwayBillService $service): RedirectResponse
+    {
+        $business = auth()->user()->business;
+
+        abort_if(! $business, 404, 'Business not found.');
+
+        try {
+            $result = $service->testConnection($business);
+
+            return back()->with('success', $result['message']);
+        } catch (RuntimeException $exception) {
+            return back()->with('error', 'E-Way Bill API test failed: '.$exception->getMessage());
+        } catch (Throwable $exception) {
+            report($exception);
+
+            return back()->with('error', 'E-Way Bill API test failed unexpectedly. Verify the saved configuration and try again.');
+        }
     }
 
     public function update(UpdateBusinessProfileRequest $request)
@@ -120,10 +146,10 @@ class BusinessProfileController extends Controller
             return redirect()
                 ->route('admin.business.profile')
                 ->with('success', 'Business profile updated successfully.');
-        } catch (\Throwable $e) {
+        } catch (Throwable $e) {
             return back()
                 ->withInput()
-                ->with('error', 'Business profile update failed: ' . $e->getMessage());
+                ->with('error', 'Business profile update failed: '.$e->getMessage());
         }
     }
 }

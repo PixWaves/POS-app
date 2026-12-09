@@ -8,10 +8,11 @@
     $money = fn ($value) => $currencySymbol . ' ' . \App\Support\MoneyFormat::display($value);
     $profitAndLoss = $statementSummary['profit_and_loss'];
     $balanceSheet = $statementSummary['balance_sheet'];
-    $advanceAdjustedTotal = $salesTable instanceof \Illuminate\Support\Collection
-        ? $salesTable->sum('advance_applied_amount')
-        : $salesTable->getCollection()->sum('advance_applied_amount');
+    $advanceAdjustedTotal = (float) ($summary->advance_applied_amount ?? 0);
     $amcSummary = $amcSummary ?? (object) ['total_subscriptions' => 0, 'active_subscriptions' => 0, 'total_amount' => 0];
+    $isTallyView = ($filters['report_view'] ?? 'standard') === 'tally';
+    $standardViewQuery = array_merge(request()->except(['report_view', 'page']), ['report_view' => 'standard']);
+    $tallyViewQuery = array_merge(request()->except(['report_view', 'page']), ['report_view' => 'tally']);
   @endphp
 
   <div class="row g-4">
@@ -21,9 +22,15 @@
           <div class="d-flex flex-column flex-lg-row justify-content-between gap-3">
             <div>
               <h4 class="card-title mb-1">Sales Report</h4>
-              <p class="text-muted mb-0">Branch-wise, state-wise, payment-wise, and invoice-wise sales summary.</p>
+              <p class="text-muted mb-0">Month-wise, product-wise, payment-method-wise, branch-wise, and invoice-wise sales.</p>
             </div>
             <div class="d-flex gap-2 flex-wrap">
+              <div class="btn-group" role="group" aria-label="Report format">
+                <a href="{{ route($rolePrefix . '.reports.sales', $standardViewQuery) }}"
+                  class="btn {{ $isTallyView ? 'btn-outline-secondary' : 'btn-secondary' }}">Standard</a>
+                <a href="{{ route($rolePrefix . '.reports.sales', $tallyViewQuery) }}"
+                  class="btn {{ $isTallyView ? 'btn-primary' : 'btn-outline-primary' }}">Tally View</a>
+              </div>
               <a href="{{ route($rolePrefix . '.reports.sales.csv', request()->query()) }}" class="btn btn-outline-success">
                 Export CSV
               </a>
@@ -51,6 +58,20 @@
               </div>
 
               <div class="col-md-2">
+                <label class="form-label">Month (Optional)</label>
+                <input type="month" name="month" class="form-control" value="{{ $filters['month'] ?? '' }}">
+                <div class="form-text">Overrides the date range.</div>
+              </div>
+
+              <div class="col-md-2">
+                <label class="form-label">Report Format</label>
+                <select name="report_view" class="form-select">
+                  <option value="standard" @selected(! $isTallyView)>Standard</option>
+                  <option value="tally" @selected($isTallyView)>Tally Style</option>
+                </select>
+              </div>
+
+              <div class="col-md-2">
                 <label class="form-label">Branch</label>
                 @if ($isBranchRestricted)
                   <input type="hidden" name="branch_id" value="{{ $filters['branch_id'] }}">
@@ -70,12 +91,24 @@
               </div>
 
               <div class="col-md-2">
-                <label class="form-label">Payment Mode</label>
+                <label class="form-label">Invoice Payment Mode</label>
                 <select name="payment_mode" class="form-select">
                   <option value="">All</option>
                   @foreach ($paymentModes as $mode)
                     <option value="{{ $mode }}" @selected((string) $filters['payment_mode'] === (string) $mode)>
                       {{ strtoupper($mode) }}
+                    </option>
+                  @endforeach
+                </select>
+              </div>
+
+              <div class="col-md-2">
+                <label class="form-label">Collected Via</label>
+                <select name="collection_mode" class="form-select">
+                  <option value="">All Methods</option>
+                  @foreach ($collectionModes as $mode)
+                    <option value="{{ $mode }}" @selected(strtoupper((string) ($filters['collection_mode'] ?? '')) === (string) $mode)>
+                      {{ str_replace('_', ' ', $mode) }}
                     </option>
                   @endforeach
                 </select>
@@ -100,6 +133,7 @@
                   <option value="paid" @selected(strtolower((string) $filters['payment_status']) === 'paid')>Paid</option>
                   <option value="partial" @selected(strtolower((string) $filters['payment_status']) === 'partial')>Partial</option>
                   <option value="unpaid" @selected(strtolower((string) $filters['payment_status']) === 'unpaid')>Unpaid</option>
+                  <option value="overdue" @selected(strtolower((string) $filters['payment_status']) === 'overdue')>Overdue</option>
                 </select>
               </div>
 
@@ -173,7 +207,7 @@
 
               <div class="col-md-4">
                 <label class="form-label">Search</label>
-                <input type="text" name="search" class="form-control" placeholder="Invoice no, customer, phone, email, marketer"
+                <input type="text" name="search" class="form-control" placeholder="Invoice, customer, product, model, HSN, phone, email, marketer"
                   value="{{ $filters['search'] }}">
               </div>
 
@@ -187,6 +221,9 @@
       </div>
     </div>
 
+    @if ($isTallyView)
+      @include('admin.reports.partials.tally-sales')
+    @else
     <div class="col-md-6 col-xl-3">
       <div class="card h-100">
         <div class="card-body">
@@ -260,16 +297,16 @@
         <div class="card-body">
           <span class="text-muted d-block mb-1">Cash Collect</span>
           <h4 class="mb-0 text-success">{{ $money($summary->cash_collected_amount ?? 0) }}</h4>
-          <div class="small text-muted">Paid cash received, including GST/courier in paid invoices</div>
+          <div class="small text-muted">Actual cash receipt entries for the filtered invoices</div>
         </div>
       </div>
     </div>
     <div class="col-md-6 col-xl-3">
       <div class="card h-100">
         <div class="card-body">
-          <span class="text-muted d-block mb-1">Online Payment</span>
+          <span class="text-muted d-block mb-1">Non-Cash Collection</span>
           <h4 class="mb-0 text-primary">{{ $money($summary->online_collected_amount ?? 0) }}</h4>
-          <div class="small text-muted">Bank/UPI received, including GST/courier in paid invoices</div>
+          <div class="small text-muted">UPI, card, bank, cheque, and other recorded receipts</div>
         </div>
       </div>
     </div>
@@ -515,6 +552,95 @@
       </div>
     </div>
 
+    <div class="col-xl-5">
+      <div class="card h-100">
+        <div class="card-header border-bottom">
+          <h5 class="card-title mb-0">Month Wise Sales</h5>
+          <div class="small text-muted mt-1">Invoice totals grouped within the selected date range.</div>
+        </div>
+        <div class="table-responsive">
+          <table class="table table-hover align-middle mb-0">
+            <thead>
+              <tr>
+                <th>Month</th>
+                <th class="text-end">Invoices</th>
+                <th class="text-end">Sales</th>
+                <th class="text-end">Collected</th>
+                <th class="text-end">Pending</th>
+              </tr>
+            </thead>
+            <tbody>
+              @forelse ($monthWiseCollection as $row)
+                <tr>
+                  <td class="fw-semibold">{{ \Carbon\Carbon::createFromFormat('Y-m', $row->month_key)->format('M Y') }}</td>
+                  <td class="text-end">{{ number_format((int) $row->invoice_count) }}</td>
+                  <td class="text-end">{{ $money($row->sales_amount) }}</td>
+                  <td class="text-end text-success">{{ $money($row->collected_amount) }}</td>
+                  <td class="text-end text-danger">{{ $money($row->pending_amount) }}</td>
+                </tr>
+              @empty
+                <tr>
+                  <td colspan="5" class="text-center text-muted">No month-wise sales found.</td>
+                </tr>
+              @endforelse
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-xl-7">
+      <div class="card h-100">
+        <div class="card-header border-bottom">
+          <h5 class="card-title mb-0">Product Wise Sales</h5>
+          <div class="small text-muted mt-1">Product and item-type filters apply to these line totals.</div>
+        </div>
+        <div class="table-responsive">
+          <table class="table table-hover align-middle mb-0">
+            <thead>
+              <tr>
+                <th>Product</th>
+                <th>Type / HSN</th>
+                <th class="text-end">Invoices</th>
+                <th class="text-end">Qty</th>
+                <th class="text-end">Gross</th>
+                <th class="text-end">Discount</th>
+                <th class="text-end">Tax</th>
+                <th class="text-end">Sales</th>
+                <th class="text-end">Cost</th>
+                <th class="text-end">Profit</th>
+              </tr>
+            </thead>
+            <tbody>
+              @forelse ($productWiseCollection as $row)
+                <tr>
+                  <td>
+                    <div class="fw-semibold">{{ $row->product_name }}</div>
+                    @if ($row->model_number)
+                      <div class="small text-muted">{{ $row->model_number }}</div>
+                    @endif
+                  </td>
+                  <td>{{ ucfirst((string) $row->product_type) }} / {{ $row->hsn_code ?: '-' }}</td>
+                  <td class="text-end">{{ number_format((int) $row->invoice_count) }}</td>
+                  <td class="text-end">{{ rtrim(rtrim(number_format((float) $row->quantity_sold, 3, '.', ''), '0'), '.') }}</td>
+                  <td class="text-end">{{ $money($row->gross_sales_amount) }}</td>
+                  <td class="text-end text-danger">{{ $money($row->discount_amount) }}</td>
+                  <td class="text-end">{{ $money($row->tax_amount) }}</td>
+                  <td class="text-end fw-semibold">{{ $money($row->sales_amount) }}</td>
+                  <td class="text-end">{{ $money($row->purchase_cost) }}</td>
+                  <td class="text-end text-success">{{ $money($row->profit_amount) }}</td>
+                </tr>
+              @empty
+                <tr>
+                  <td colspan="10" class="text-center text-muted">No product sales found.</td>
+                </tr>
+              @endforelse
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
     <div class="col-xl-6">
       <div class="card h-100">
         <div class="card-header border-bottom">
@@ -590,7 +716,45 @@
     <div class="col-12">
       <div class="card">
         <div class="card-header border-bottom">
-          <h5 class="card-title mb-0">Payment Mode Summary</h5>
+          <h5 class="card-title mb-0">Payment Method Collection Summary</h5>
+          <div class="small text-muted mt-1">Uses actual receipt entries for the filtered invoices; legacy paid invoices are included once as a fallback.</div>
+        </div>
+        <div class="table-responsive">
+          <table class="table table-striped align-middle mb-0">
+            <thead>
+              <tr>
+                <th>Payment Method</th>
+                <th class="text-end">Invoices</th>
+                <th class="text-end">Receipts</th>
+                <th class="text-end">Collected</th>
+                <th>Last Collection</th>
+              </tr>
+            </thead>
+            <tbody>
+              @forelse ($paymentMethodCollection as $row)
+                <tr>
+                  <td>{{ str_replace('_', ' ', $row->payment_mode) }}</td>
+                  <td class="text-end">{{ number_format((int) $row->invoice_count) }}</td>
+                  <td class="text-end">{{ number_format((int) $row->payment_count) }}</td>
+                  <td class="text-end text-success fw-semibold">{{ $money($row->collected_amount) }}</td>
+                  <td>{{ $row->last_payment_date ? \Carbon\Carbon::parse($row->last_payment_date)->format('d-m-Y') : '-' }}</td>
+                </tr>
+              @empty
+                <tr>
+                  <td colspan="5" class="text-center text-muted">No payment collections found.</td>
+                </tr>
+              @endforelse
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-12">
+      <div class="card">
+        <div class="card-header border-bottom">
+          <h5 class="card-title mb-0">Invoice Payment Mode Summary</h5>
+          <div class="small text-muted mt-1">Sales grouped by the payment mode selected on each invoice.</div>
         </div>
         <div class="table-responsive">
           <table class="table table-striped align-middle mb-0">
@@ -799,5 +963,6 @@
         @endif
       </div>
     </div>
+    @endif
   </div>
 @endsection

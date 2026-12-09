@@ -261,6 +261,9 @@ class VoucherReportController extends Controller
             'to_date' => $request->input('to_date'),
             'branch_id' => $balanceBranchId,
         ]);
+        $tallyProfitAndLoss = $this->accountingService->tallyProfitAndLoss(
+            $statementSummary['profit_and_loss'] ?? [],
+        );
         $chartOfAccounts = $this->accountingService
             ->accountBalances($this->businessId(), $request->input('to_date') ?: now()->toDateString(), $balanceBranchId)
             ->groupBy('type');
@@ -270,6 +273,7 @@ class VoucherReportController extends Controller
             'summary' => $summary,
             'balances' => $balances,
             'statementSummary' => $statementSummary,
+            'tallyProfitAndLoss' => $tallyProfitAndLoss,
             'chartOfAccounts' => $chartOfAccounts,
             'modeWise' => $modeWise,
             'typeWise' => $typeWise,

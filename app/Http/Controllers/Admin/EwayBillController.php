@@ -14,8 +14,10 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use Throwable;
 
@@ -23,6 +25,14 @@ class EwayBillController extends Controller
 {
     public function index(Request $request): View
     {
+        $request->validate([
+            'branch_id' => ['nullable', 'integer', Rule::exists('branches', 'id')->where('business_id', $this->businessId())],
+            'status' => ['nullable', Rule::in(array_keys(EwayBill::STATUSES))],
+            'from_date' => ['nullable', 'date_format:Y-m-d'],
+            'to_date' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:from_date'],
+            'search' => ['nullable', 'string', 'max:255'],
+        ]);
+
         $query = EwayBill::query()
             ->with(['invoice', 'branch'])
             ->withCount('items')
@@ -34,13 +44,16 @@ class EwayBillController extends Controller
             $query->where('branch_id', (int) $request->branch_id);
         }
 
-        $query->when($request->filled('status'), fn ($q) => $q->where('status', $request->status))
+        $query->when($request->filled('from_date'), fn ($q) => $q->whereDate('document_date', '>=', $request->from_date))
+            ->when($request->filled('to_date'), fn ($q) => $q->whereDate('document_date', '<=', $request->to_date))
+            ->when($request->filled('status'), fn ($q) => $q->where('status', $request->status))
             ->when($request->filled('search'), function ($q) use ($request) {
                 $search = trim((string) $request->search);
                 $q->where(function ($nested) use ($search) {
                     $nested->where('document_no', 'like', "%{$search}%")
                         ->orWhere('eway_bill_no', 'like', "%{$search}%")
-                        ->orWhere('customer_name', 'like', "%{$search}%");
+                        ->orWhere('customer_name', 'like', "%{$search}%")
+                        ->orWhereHas('invoice', fn ($invoiceQuery) => $invoiceQuery->where('document_no', 'like', "%{$search}%"));
                 });
             });
 
@@ -48,6 +61,8 @@ class EwayBillController extends Controller
             'ewayBills' => $query->latest('document_date')->latest('id')->paginate(20)->withQueryString(),
             'branches' => $this->visibleBranches(),
             'canManage' => $this->canManage(),
+            'isBranchRestricted' => $this->branchRestricted(),
+            'activeBranchId' => $this->activeBranchId(),
         ]);
     }
 
@@ -75,6 +90,7 @@ class EwayBillController extends Controller
         abort_unless($this->canManage(), 403);
         $validated = $this->validateBill($request);
         $invoice = $this->invoiceForPayload($validated);
+        $validated['items'] = $this->normaliseItems($validated['items'], $invoice);
         $this->validateProducts($validated['items'], (int) $invoice->branch_id);
 
         $ewayBill = DB::transaction(function () use ($validated, $invoice): EwayBill {
@@ -86,7 +102,7 @@ class EwayBillController extends Controller
                 return $existing;
             }
 
-            $totals = $this->totals($validated['items']);
+            $totals = $this->totals($validated['items'], $invoice);
             $bill = EwayBill::create([
                 ...$this->billValues($validated, $invoice),
                 ...$totals,
@@ -137,12 +153,13 @@ class EwayBillController extends Controller
         abort_if(in_array($ewayBill->status, ['generated', 'cancelled'], true), 422, 'Generated or cancelled E-Way Bills cannot be edited.');
         $validated = $this->validateBill($request, $ewayBill);
         $invoice = $this->invoiceForPayload($validated);
+        $validated['items'] = $this->normaliseItems($validated['items'], $invoice);
         $this->validateProducts($validated['items'], (int) $invoice->branch_id);
 
         DB::transaction(function () use ($ewayBill, $validated, $invoice): void {
             $ewayBill->update([
                 ...$this->billValues($validated, $invoice),
-                ...$this->totals($validated['items']),
+                ...$this->totals($validated['items'], $invoice),
             ]);
             $this->syncItems($ewayBill, $validated['items'], $invoice);
         }, 3);
@@ -264,8 +281,15 @@ class EwayBillController extends Controller
     {
         $this->authorizeBill($ewayBill);
         abort_unless($this->canManage(), 403);
+        abort_if(in_array($ewayBill->status, ['generated', 'cancelled'], true), 422, 'This E-Way Bill number cannot be changed.');
         $validated = $request->validate([
-            'eway_bill_no' => ['required', 'digits:12'],
+            'eway_bill_no' => [
+                'required',
+                'regex:/^(?:\d{12}|\d{14})$/',
+                Rule::unique('eway_bills', 'eway_bill_no')
+                    ->where('business_id', $this->businessId())
+                    ->ignore($ewayBill->id),
+            ],
             'generated_at' => ['nullable', 'date'],
             'valid_until' => ['nullable', 'date', 'after:generated_at'],
         ]);
@@ -282,26 +306,32 @@ class EwayBillController extends Controller
 
     protected function validateBill(Request $request, ?EwayBill $bill = null): array
     {
-        return $request->validate([
+        $request->merge([
+            'customer_gstin' => strtoupper(trim((string) $request->customer_gstin)) ?: null,
+            'transporter_id' => strtoupper(trim((string) $request->transporter_id)) ?: null,
+            'vehicle_no' => strtoupper(trim((string) $request->vehicle_no)) ?: null,
+        ]);
+
+        $validator = Validator::make($request->all(), [
             'branch_id' => ['required', 'integer', Rule::exists('branches', 'id')->where('business_id', $this->businessId())],
             'invoice_id' => ['required', 'integer', Rule::exists('invoices', 'id')->where('business_id', $this->businessId())],
             'document_date' => ['required', 'date'],
             'customer_name' => ['required', 'string', 'max:255'],
             'customer_phone' => ['nullable', 'string', 'max:30'],
-            'customer_gstin' => ['nullable', 'string', 'max:20'],
+            'customer_gstin' => ['nullable', 'regex:/^\d{2}[0-9A-Z]{13}$/'],
             'billing_address' => ['nullable', 'string', 'max:5000'],
             'shipping_address' => ['nullable', 'string', 'max:5000'],
             'dispatch_address' => ['nullable', 'string', 'max:5000'],
             'to_place' => ['required', 'string', 'max:100'],
             'to_state' => ['required', 'string', 'max:100'],
             'to_state_code' => ['required', 'digits:2'],
-            'to_pincode' => ['required', 'digits:6'],
+            'to_pincode' => ['required', 'regex:/^[1-9][0-9]{5}$/'],
             'transport_mode' => ['required', Rule::in(['road', 'rail', 'air', 'ship'])],
             'transporter_name' => ['nullable', 'string', 'max:100'],
-            'transporter_id' => ['nullable', 'string', 'max:20'],
-            'transport_document_no' => ['nullable', 'string', 'max:30'],
-            'transport_document_date' => ['nullable', 'date'],
-            'vehicle_no' => ['nullable', 'string', 'max:20'],
+            'transporter_id' => ['nullable', 'regex:/^\d{2}[0-9A-Z]{13}$/'],
+            'transport_document_no' => ['nullable', 'required_unless:transport_mode,road', 'string', 'max:15'],
+            'transport_document_date' => ['nullable', 'required_unless:transport_mode,road', 'date', 'after_or_equal:document_date'],
+            'vehicle_no' => ['nullable', 'string', 'between:7,15'],
             'vehicle_type' => ['required', Rule::in(['regular', 'odc'])],
             'distance_km' => ['required', 'integer', 'between:1,4000'],
             'submission_key' => ['required', 'uuid', Rule::unique('eway_bills', 'submission_key')->where('business_id', $this->businessId())->ignore($bill?->id)],
@@ -311,13 +341,29 @@ class EwayBillController extends Controller
             'items.*.is_manual' => ['nullable', 'boolean'],
             'items.*.item_name' => ['required', 'string', 'max:255'],
             'items.*.description' => ['nullable', 'string', 'max:1000'],
-            'items.*.hsn_code' => ['required', 'string', 'max:20'],
+            'items.*.hsn_code' => ['required', 'regex:/^\d{4,8}$/'],
             'items.*.qty' => ['required', 'numeric', 'gt:0'],
             'items.*.unit_name' => ['nullable', 'string', 'max:50'],
             'items.*.unit_price' => ['required', 'numeric', 'min:0'],
             'items.*.taxable_value' => ['nullable', 'numeric', 'min:0'],
             'items.*.tax_percent' => ['required', 'numeric', 'between:0,100'],
         ]);
+
+        $validator->after(function ($validator) use ($request): void {
+            $gstin = strtoupper(trim((string) $request->customer_gstin));
+            $stateCode = (string) $request->to_state_code;
+            if ($gstin !== '' && substr($gstin, 0, 2) !== $stateCode) {
+                $validator->errors()->add('customer_gstin', 'The customer GSTIN state code must match the destination state code.');
+            }
+
+            if ($request->transport_mode === 'road'
+                && blank($request->vehicle_no)
+                && blank($request->transporter_id)) {
+                $validator->errors()->add('vehicle_no', 'Enter a vehicle number or transporter ID for road transport.');
+            }
+        });
+
+        return $validator->validate();
     }
 
     protected function invoiceForPayload(array $validated): Invoice
@@ -361,7 +407,7 @@ class EwayBillController extends Controller
         ];
     }
 
-    protected function totals(array $items): array
+    protected function totals(array $items, ?Invoice $invoice = null): array
     {
         $subtotal = 0;
         $taxTotal = 0;
@@ -372,7 +418,97 @@ class EwayBillController extends Controller
             $taxTotal += $tax;
         }
 
-        return ['subtotal' => round($subtotal, 2), 'tax_total' => round($taxTotal, 2), 'invoice_value' => round($subtotal + $taxTotal, 2)];
+        $isFullInvoice = false;
+        if ($invoice) {
+            $hasOnlyLinkedItems = collect($items)
+                ->every(fn (array $item) => filled($item['invoice_item_id'] ?? null));
+            $selectedQuantities = collect($items)
+                ->filter(fn (array $item) => filled($item['invoice_item_id'] ?? null))
+                ->groupBy('invoice_item_id')
+                ->map(fn ($rows) => round((float) $rows->sum('qty'), 3));
+            $isFullInvoice = $hasOnlyLinkedItems
+                && $selectedQuantities->count() === $invoice->items->count()
+                && $invoice->items->every(function ($invoiceItem) use ($selectedQuantities): bool {
+                    return abs(
+                        (float) ($selectedQuantities->get($invoiceItem->id) ?? 0)
+                        - (float) $invoiceItem->qty
+                    ) < 0.0005;
+                });
+        }
+
+        if ($isFullInvoice) {
+            $taxTotal = (float) $invoice->tax_total;
+            $invoiceValue = (float) $invoice->grand_total;
+        } else {
+            $invoiceValue = $subtotal + $taxTotal;
+        }
+
+        return [
+            'subtotal' => round($subtotal, 2),
+            'tax_total' => round($taxTotal, 2),
+            'invoice_value' => round($invoiceValue, 2),
+        ];
+    }
+
+    protected function normaliseItems(array $items, Invoice $invoice): array
+    {
+        $invoiceItems = $invoice->items->keyBy('id');
+        $claimedQuantities = [];
+        $errors = [];
+
+        foreach ($items as $index => &$item) {
+            $invoiceItemId = (int) ($item['invoice_item_id'] ?? 0);
+            $qty = round((float) $item['qty'], 3);
+
+            if ($invoiceItemId <= 0) {
+                $item['invoice_item_id'] = null;
+                $item['is_manual'] = true;
+                $item['taxable_value'] = round($qty * (float) $item['unit_price'], 2);
+
+                continue;
+            }
+
+            $source = $invoiceItems->get($invoiceItemId);
+            if (! $source) {
+                $errors["items.{$index}.invoice_item_id"] = 'This item does not belong to the selected invoice.';
+
+                continue;
+            }
+
+            $sourceQty = (float) $source->qty;
+            $claimedQuantities[$invoiceItemId] = round(
+                ($claimedQuantities[$invoiceItemId] ?? 0) + $qty,
+                3,
+            );
+            if ($sourceQty <= 0 || $claimedQuantities[$invoiceItemId] > $sourceQty + 0.0005) {
+                $errors["items.{$index}.qty"] = 'The E-Way Bill quantity cannot exceed the invoiced quantity.';
+
+                continue;
+            }
+
+            $unitTaxable = (float) $source->taxable_value / $sourceQty;
+            $item = [
+                ...$item,
+                'invoice_item_id' => $source->id,
+                'product_id' => $source->product_id,
+                'is_manual' => false,
+                'item_name' => $source->item_name,
+                'description' => $source->description ?: ($item['description'] ?? null),
+                'hsn_code' => $source->hsn_code ?: $item['hsn_code'],
+                'qty' => $qty,
+                'unit_name' => $source->unit_name ?: ($item['unit_name'] ?? 'NOS'),
+                'unit_price' => (float) ($source->unit_price ?? $source->rate ?? 0),
+                'taxable_value' => round($unitTaxable * $qty, 2),
+                'tax_percent' => (float) $source->tax_percent,
+            ];
+        }
+        unset($item);
+
+        if ($errors !== []) {
+            throw ValidationException::withMessages($errors);
+        }
+
+        return $items;
     }
 
     protected function syncItems(EwayBill $bill, array $items, Invoice $invoice): void

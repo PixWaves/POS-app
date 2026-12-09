@@ -2,16 +2,15 @@
 
 namespace App\Exports;
 
+use App\Services\ProductPriceService;
 use Illuminate\Support\Collection;
 use Maatwebsite\Excel\Concerns\FromCollection;
 use Maatwebsite\Excel\Concerns\ShouldAutoSize;
 use Maatwebsite\Excel\Concerns\WithHeadings;
 
-class SalesReportExport implements FromCollection, WithHeadings, ShouldAutoSize
+class SalesReportExport implements FromCollection, ShouldAutoSize, WithHeadings
 {
-    public function __construct(protected Collection $rows)
-    {
-    }
+    public function __construct(protected Collection $rows) {}
 
     public function headings(): array
     {
@@ -39,7 +38,7 @@ class SalesReportExport implements FromCollection, WithHeadings, ShouldAutoSize
             'Courier Charge',
             'Installation Charge',
             'Advance Applied',
-            'Final Collected',
+            'Filtered Item Total',
             'Purchase Cost',
             'Profit Amount',
             'Profit %',
@@ -61,7 +60,7 @@ class SalesReportExport implements FromCollection, WithHeadings, ShouldAutoSize
                 ucfirst((string) ($invoice->invoice_format ?: 'professional')),
                 $invoice->items->pluck('item_name')->filter()->unique()->implode(', '),
                 $invoice->items->pluck('product_type')->filter()->unique()->map(fn ($value) => ucfirst($value))->implode(', '),
-                $invoice->items->pluck('price_type')->filter()->unique()->map(fn ($value) => \App\Services\ProductPriceService::TYPES[$value] ?? $value)->implode(', '),
+                $invoice->items->pluck('price_type')->filter()->unique()->map(fn ($value) => ProductPriceService::TYPES[$value] ?? $value)->implode(', '),
                 $invoice->customer_state,
                 $invoice->payment_mode,
                 strtoupper((string) $invoice->payment_mode) === 'CREDIT' ? (int) $invoice->credit_period_days : '',
@@ -76,7 +75,7 @@ class SalesReportExport implements FromCollection, WithHeadings, ShouldAutoSize
                 round((float) ($invoice->courier_charge ?? 0), 2),
                 round((float) ($invoice->installation_charge ?? 0), 2),
                 round((float) ($invoice->advance_applied_amount ?? 0), 2),
-                round((float) ($invoice->grand_total ?? 0), 2),
+                round((float) ($invoice->item_final_collected_total ?? 0), 2),
                 round((float) ($invoice->purchase_cost_total ?? 0), 2),
                 round((float) ($invoice->profit_amount ?? 0), 2),
                 round((float) ($invoice->profit_percent ?? 0), 2),

@@ -397,6 +397,79 @@ class AccountingService
         ];
     }
 
+    /**
+     * Groups posted income and expense balances into the familiar Tally
+     * trading-account and income-statement sections.
+     */
+    public function tallyProfitAndLoss(array $profitAndLoss): array
+    {
+        $incomeAccounts = collect($profitAndLoss['income_accounts'] ?? [])->values();
+        $expenseAccounts = collect($profitAndLoss['expense_accounts'] ?? [])->values();
+
+        $directIncomeAccounts = $incomeAccounts
+            ->filter(fn ($account) => $this->isDirectIncomeAccount($account))
+            ->values();
+        $indirectIncomeAccounts = $incomeAccounts
+            ->reject(fn ($account) => $this->isDirectIncomeAccount($account))
+            ->values();
+        $directExpenseAccounts = $expenseAccounts
+            ->filter(fn ($account) => $this->isDirectExpenseAccount($account))
+            ->values();
+        $indirectExpenseAccounts = $expenseAccounts
+            ->reject(fn ($account) => $this->isDirectExpenseAccount($account))
+            ->values();
+
+        $directIncome = round((float) $directIncomeAccounts->sum('balance'), 2);
+        $indirectIncome = round((float) $indirectIncomeAccounts->sum('balance'), 2);
+        $directExpense = round((float) $directExpenseAccounts->sum('balance'), 2);
+        $indirectExpense = round((float) $indirectExpenseAccounts->sum('balance'), 2);
+        $grossProfit = round($directIncome - $directExpense, 2);
+        $netProfit = round($grossProfit + $indirectIncome - $indirectExpense, 2);
+        $salesBase = abs($directIncome) > 0.0 ? abs($directIncome) : abs($directIncome + $indirectIncome);
+
+        return [
+            'direct_income_accounts' => $directIncomeAccounts,
+            'indirect_income_accounts' => $indirectIncomeAccounts,
+            'direct_expense_accounts' => $directExpenseAccounts,
+            'indirect_expense_accounts' => $indirectExpenseAccounts,
+            'direct_income' => $directIncome,
+            'indirect_income' => $indirectIncome,
+            'direct_expense' => $directExpense,
+            'indirect_expense' => $indirectExpense,
+            'total_income' => round($directIncome + $indirectIncome, 2),
+            'total_expense' => round($directExpense + $indirectExpense, 2),
+            'gross_profit' => $grossProfit,
+            'gross_result_label' => $grossProfit >= 0 ? 'Gross Profit' : 'Gross Loss',
+            'net_profit' => $netProfit,
+            'result_label' => $netProfit >= 0 ? 'Nett Profit' : 'Nett Loss',
+            'sales_base' => $salesBase,
+            'gross_profit_percent' => $salesBase > 0.0 ? round(($grossProfit / $salesBase) * 100, 2) : 0.0,
+            'net_profit_percent' => $salesBase > 0.0 ? round(($netProfit / $salesBase) * 100, 2) : 0.0,
+        ];
+    }
+
+    protected function isDirectIncomeAccount(object $account): bool
+    {
+        $code = trim((string) ($account->code ?? ''));
+        $name = strtolower(trim((string) ($account->name ?? '')));
+
+        return str_starts_with($code, '411')
+            || str_starts_with($code, '412')
+            || str_contains($name, 'sales')
+            || str_contains($name, 'direct income');
+    }
+
+    protected function isDirectExpenseAccount(object $account): bool
+    {
+        $code = trim((string) ($account->code ?? ''));
+        $name = strtolower(trim((string) ($account->name ?? '')));
+
+        return in_array($code, ['5110', '5180'], true)
+            || str_contains($name, 'purchase expense')
+            || str_contains($name, 'cost of goods')
+            || str_contains($name, 'direct expense');
+    }
+
     public function paymentAccountBalances(int $businessId, ?int $branchId = null): array
     {
         $this->ensureBusinessSetup($businessId);

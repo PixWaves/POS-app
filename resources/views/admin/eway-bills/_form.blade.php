@@ -74,10 +74,102 @@ document.addEventListener('DOMContentLoaded', () => {
       option.disabled = Boolean(branchId) && option.dataset.branch !== branchId;
     });
   };
-  const calculate = () => { let total=0; body.querySelectorAll('.eway-item-row').forEach(row => { const qty=Number(row.querySelector('.item-qty').value||0); const rate=Number(row.querySelector('.item-price').value||0); const tax=Number(row.querySelector('.item-tax').value||0); const taxable=qty*rate; const line=taxable*(1+tax/100); row.querySelector('.item-taxable').value=taxable.toFixed(2); row.querySelector('.item-total').textContent=line.toFixed(2); total+=line; }); document.getElementById('eway_total').textContent=total.toFixed(2); };
-  const configure = row => { const product=row.querySelector('.product-select'); product.addEventListener('change',()=>{ const option=product.selectedOptions[0]; row.querySelector('.invoice-item-id').value=''; row.querySelector('.manual-item').value='1'; if(!option?.value)return; row.querySelector('.item-name').value=option.dataset.name||''; row.querySelector('.item-hsn').value=option.dataset.hsn||''; row.querySelector('.item-unit').value=option.dataset.unit||'NOS'; row.querySelector('.item-price').value=option.dataset.price||0; row.querySelector('.item-tax').value=option.dataset.tax||0; calculate(); }); row.querySelectorAll('input').forEach(input=>input.addEventListener('input',calculate)); row.querySelector('.remove-item').addEventListener('click',()=>{if(body.children.length>1){row.remove();calculate();}}); };
-  const add = item => { const index=`${Date.now()}${Math.floor(Math.random()*1000)}`; body.insertAdjacentHTML('beforeend',template.innerHTML.replaceAll('__INDEX__',index)); const row=body.lastElementChild; configure(row); row.querySelector('.invoice-item-id').value=item.invoice_item_id||''; row.querySelector('.manual-item').value=item.invoice_item_id?'0':'1'; row.querySelector('.product-select').value=item.product_id||''; row.querySelector('.item-name').value=item.item_name||''; row.querySelector('.item-description').value=item.description||''; row.querySelector('.item-hsn').value=item.hsn_code||''; row.querySelector('.item-qty').value=item.qty||1; row.querySelector('.item-unit').value=item.unit_name||'NOS'; row.querySelector('.item-price').value=item.unit_price||0; row.querySelector('.item-taxable').value=item.taxable_value||0; row.querySelector('.item-tax').value=item.tax_percent||0; calculate(); };
-  const loadInvoice = async () => { if(!invoiceSelect.value)return; const response=await fetch(url.replace('__INVOICE__',invoiceSelect.value),{headers:{Accept:'application/json','X-Requested-With':'XMLHttpRequest'}}); if(!response.ok)throw new Error('Unable to load invoice.'); const invoice=await response.json(); branchSelect.value=invoice.branch_id||''; filterByBranch(); document.getElementById('eway_customer_name').value=invoice.customer_name||''; document.getElementById('eway_customer_phone').value=invoice.customer_phone||''; document.getElementById('eway_customer_gstin').value=invoice.customer_gstin||''; document.getElementById('eway_to_state').value=invoice.customer_state||''; document.getElementById('eway_to_state_code').value=String(invoice.customer_gstin||'').slice(0,2); document.getElementById('eway_billing_address').value=invoice.billing_address||''; document.getElementById('eway_shipping_address').value=invoice.shipping_address||''; document.getElementById('eway_dispatch_address').value=invoice.dispatch_address||''; body.innerHTML=''; invoice.items.forEach(add); filterByBranch(); calculate(); };
+  const syncLinkedPricing = row => {
+    const invoiceItemId = row.querySelector('.invoice-item-id').value;
+    const qty = Number(row.querySelector('.item-qty').value || 0);
+    const taxable = Number(row.querySelector('.item-taxable').value || 0);
+    const linked = Boolean(invoiceItemId) && qty > 0;
+    row.dataset.invoicePricing = linked ? '1' : '0';
+    row.dataset.taxablePerUnit = linked ? String(taxable / qty) : '';
+    row.querySelector('.item-price').readOnly = linked;
+    row.querySelector('.item-tax').readOnly = linked;
+  };
+  const calculate = () => {
+    let total = 0;
+    body.querySelectorAll('.eway-item-row').forEach(row => {
+      const qty = Number(row.querySelector('.item-qty').value || 0);
+      const rate = Number(row.querySelector('.item-price').value || 0);
+      const tax = Number(row.querySelector('.item-tax').value || 0);
+      const linkedTaxable = Number(row.dataset.taxablePerUnit || 0);
+      const taxable = row.dataset.invoicePricing === '1' ? qty * linkedTaxable : qty * rate;
+      const line = taxable * (1 + tax / 100);
+      row.querySelector('.item-taxable').value = taxable.toFixed(2);
+      row.querySelector('.item-total').textContent = line.toFixed(2);
+      total += line;
+    });
+    document.getElementById('eway_total').textContent = total.toFixed(2);
+  };
+  const configure = row => {
+    const product = row.querySelector('.product-select');
+    syncLinkedPricing(row);
+    product.addEventListener('change', () => {
+      const option = product.selectedOptions[0];
+      row.querySelector('.invoice-item-id').value = '';
+      row.querySelector('.manual-item').value = '1';
+      row.dataset.invoicePricing = '0';
+      row.dataset.taxablePerUnit = '';
+      row.querySelector('.item-price').readOnly = false;
+      row.querySelector('.item-tax').readOnly = false;
+      if (!option?.value) {
+        calculate();
+        return;
+      }
+      row.querySelector('.item-name').value = option.dataset.name || '';
+      row.querySelector('.item-hsn').value = option.dataset.hsn || '';
+      row.querySelector('.item-unit').value = option.dataset.unit || 'NOS';
+      row.querySelector('.item-price').value = option.dataset.price || 0;
+      row.querySelector('.item-tax').value = option.dataset.tax || 0;
+      calculate();
+    });
+    row.querySelectorAll('input').forEach(input => input.addEventListener('input', calculate));
+    row.querySelector('.remove-item').addEventListener('click', () => {
+      if (body.children.length > 1) {
+        row.remove();
+        calculate();
+      }
+    });
+  };
+  const add = item => {
+    const index = `${Date.now()}${Math.floor(Math.random() * 1000)}`;
+    body.insertAdjacentHTML('beforeend', template.innerHTML.replaceAll('__INDEX__', index));
+    const row = body.lastElementChild;
+    row.querySelector('.invoice-item-id').value = item.invoice_item_id || '';
+    row.querySelector('.manual-item').value = item.invoice_item_id ? '0' : '1';
+    row.querySelector('.product-select').value = item.product_id || '';
+    row.querySelector('.item-name').value = item.item_name || '';
+    row.querySelector('.item-description').value = item.description || '';
+    row.querySelector('.item-hsn').value = item.hsn_code || '';
+    row.querySelector('.item-qty').value = item.qty || 1;
+    row.querySelector('.item-unit').value = item.unit_name || 'NOS';
+    row.querySelector('.item-price').value = item.unit_price || 0;
+    row.querySelector('.item-taxable').value = item.taxable_value || 0;
+    row.querySelector('.item-tax').value = item.tax_percent || 0;
+    configure(row);
+    calculate();
+  };
+  const loadInvoice = async () => {
+    if (!invoiceSelect.value) return;
+    const response = await fetch(url.replace('__INVOICE__', invoiceSelect.value), {headers: {Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest'}});
+    if (!response.ok) throw new Error('Unable to load invoice.');
+    const invoice = await response.json();
+    branchSelect.value = invoice.branch_id || '';
+    filterByBranch();
+    document.getElementById('eway_customer_name').value = invoice.customer_name || '';
+    document.getElementById('eway_customer_phone').value = invoice.customer_phone || '';
+    document.getElementById('eway_customer_gstin').value = invoice.customer_gstin || '';
+    document.getElementById('eway_to_state').value = invoice.customer_state || '';
+    document.getElementById('eway_to_state_code').value = String(invoice.customer_gstin || '').slice(0, 2);
+    document.getElementById('eway_billing_address').value = invoice.billing_address || '';
+    document.getElementById('eway_shipping_address').value = invoice.shipping_address || '';
+    document.getElementById('eway_dispatch_address').value = invoice.dispatch_address || '';
+    const address = invoice.dispatch_address || invoice.shipping_address || invoice.billing_address || '';
+    const pincode = String(address).match(/\b[1-9][0-9]{5}\b/);
+    document.getElementById('eway_to_pincode').value = pincode ? pincode[0] : '';
+    body.innerHTML = '';
+    if (invoice.items.length) invoice.items.forEach(add); else add({});
+    filterByBranch();
+    calculate();
+  };
   body.querySelectorAll('.eway-item-row').forEach(configure); document.getElementById('add_eway_item').addEventListener('click',()=>{add({});filterByBranch();}); invoiceSelect.addEventListener('change',()=>loadInvoice().catch(error=>window.alert(error.message))); branchSelect.addEventListener('change', filterByBranch); filterByBranch(); calculate();
 });
 </script>
